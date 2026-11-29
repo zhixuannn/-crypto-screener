@@ -1356,7 +1356,7 @@
             box.innerHTML = '<div class="snap-head"><b>' + escapeHtml(sig.symbol.split('/')[0]) + '　<span class="sc-tf mono">' + escapeHtml(sig.timeframe || '5m') + '</span>　' + dirText + '</b><button class="snap-close" type="button" aria-label="關閉">✕</button></div>' +
                 snapChartSvg(sig, snap) +
                 '<div class="snap-legend"><span><i style="background:var(--cyan)"></i>進場</span><span><i style="background:var(--short)"></i>止損</span><span><i style="background:var(--long)"></i>止盈</span><span><i style="background:rgba(255,201,77,0.6);height:8px"></i>訊號那根</span>' + (snap.after && snap.after.length ? '<span>虛線右邊＝進場後到出場</span>' : '') + '</div>' +
-                t + '<div class="snap-note">數據是訊號出現當下抓的。BingX 沒有提供多空比，所以沒有這一項。</div>';
+                t + '<div class="snap-note">數據是訊號出現當下抓的。</div>';
             box.querySelector('.snap-close').addEventListener('click', closeSnapshot);
         }
 
@@ -2022,7 +2022,7 @@
             var sessTile = '<div class="tile ' + (ss.good_4h ? 'good' : '') + '"><div class="t-label">目前時段</div>' +
                            '<div class="t-val">' + escapeHtml(ss.label) + '</div>' +
                            '<div class="t-sub">4H 第 ' + ss.hour_in_4h + ' 小時' + (ss.good_4h ? '（最佳時段）' : (ss.hour_in_4h === 4 ? '（回調段，小心）' : '')) + '</div></div>';
-            // 合約數據：BingX 資金費率、持倉量；OKX 多空人數比、CVD（15 分鐘趨勢）
+            // 合約數據：資金費率、持倉量、多空人數比、CVD（15 分鐘趨勢）
             function fmtUsd(v) {
                 var a = Math.abs(v), sign = v < 0 ? '−' : '';
                 if (a >= 1e9) return sign + '$' + (a / 1e9).toFixed(2) + 'B';
