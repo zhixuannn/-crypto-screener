@@ -861,6 +861,46 @@ def api_candles():
     return jsonify(res)
 
 
+@app.route('/api/analysis/meta')
+def api_analysis_meta():
+    """績效分析：可選的幣種、資料範圍、AI 有沒有開。只有登入交易日誌的人能用。"""
+    if not _journal_logged_in():
+        return jsonify({'ok': False, 'error': '請先登入'}), 403
+    import analysis
+    return jsonify({'ok': True, **analysis.meta()})
+
+
+@app.route('/api/analysis/query', methods=['POST'])
+def api_analysis_query():
+    """績效分析篩選器：{filters, group_by} → 筆數、勝率、總 R、回撤、資金曲線、分組、明細。"""
+    if not _journal_logged_in():
+        return jsonify({'ok': False, 'error': '請先登入'}), 403
+    import analysis
+    body = request.get_json(silent=True) or {}
+    try:
+        res = analysis.query(body.get('filters') or {}, body.get('group_by') or None, trades=300)
+    except Exception as e:
+        logger.warning(f'[績效分析] 篩選失敗: {e}')
+        return jsonify({'ok': False, 'error': '算不出來，條件可能有誤'}), 400
+    return jsonify({'ok': True, **res})
+
+
+@app.route('/api/analysis/ask', methods=['POST'])
+def api_analysis_ask():
+    """績效分析 AI 問答。"""
+    if not _journal_logged_in():
+        return jsonify({'ok': False, 'error': '請先登入'}), 403
+    import analysis
+    body = request.get_json(silent=True) or {}
+    try:
+        res = analysis.ask(body.get('question'), body.get('history') or [])
+    except Exception as e:
+        logger.warning(f'[績效分析] AI 問答失敗: {e}')
+        res = {'ok': False, 'error': str(e)[:200] or 'AI 暫時沒有回應'}
+    res['ai'] = analysis.ai_status()
+    return jsonify(res)
+
+
 @app.route('/api/flow')
 def api_flow():
     """數據流（視覺篩選器）：每個掃描幣種 1H／4H／24H 的 OI 變化跟價格變化。"""
