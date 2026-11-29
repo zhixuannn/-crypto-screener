@@ -6,7 +6,10 @@
 背景每 5 分鐘更新一次（OKX 15 分鐘資料，抓不到的幣跳過），網頁讀快取，不會等。
 """
 
+import json
 import logging
+import os
+import tempfile
 import threading
 import time
 
@@ -18,6 +21,9 @@ logger = logging.getLogger(__name__)
 REFRESH_SEC = 300
 _lock = threading.Lock()
 _state = {'updated_at': None, 'coins': [], 'running': False, 'took_s': None}
+# 背景更新的執行緒跟回應網頁的可能不是同一個程序（gunicorn），所以結果寫到檔案共用
+CACHE_FILE = os.path.join(tempfile.gettempdir(), 'xuan_flow_cache.json')
+_file_cache = {'mtime': None, 'data': None}
 
 
 def _one(base: str):
@@ -67,6 +73,14 @@ def refresh():
             _state['coins'] = coins
             _state['updated_at'] = int(time.time() * 1000)
             _state['took_s'] = round(time.time() - t0, 1)
+            snap = {'updated_at': _state['updated_at'], 'coins': coins, 'took_s': _state['took_s']}
+        try:
+            tmp = CACHE_FILE + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(snap, f)
+            os.replace(tmp, CACHE_FILE)
+        except Exception as e:
+            logger.warning(f'[數據流] 寫入快取失敗: {e}')
         logger.info(f'[數據流] 更新 {len(coins)}/{len(bases)} 個幣，耗時 {time.time() - t0:.0f} 秒')
     finally:
         with _lock:
@@ -83,7 +97,26 @@ def loop(first_delay=90):
         time.sleep(REFRESH_SEC)
 
 
+def _read_file():
+    try:
+        mt = os.path.getmtime(CACHE_FILE)
+    except OSError:
+        return None
+    if _file_cache['mtime'] != mt:
+        try:
+            with open(CACHE_FILE, encoding='utf-8') as f:
+                _file_cache['data'] = json.load(f)
+            _file_cache['mtime'] = mt
+        except Exception:
+            return _file_cache['data']
+    return _file_cache['data']
+
+
 def get() -> dict:
     with _lock:
-        return {'ok': True, 'updated_at': _state['updated_at'], 'coins': list(_state['coins']),
-                'updating': _state['running'], 'took_s': _state['took_s']}
+        mem = {'updated_at': _state['updated_at'], 'coins': list(_state['coins']), 'took_s': _state['took_s']}
+        running = _state['running']
+    disk = _read_file()
+    src = disk if disk and (disk.get('updated_at') or 0) >= (mem['updated_at'] or 0) else mem
+    return {'ok': True, 'updated_at': src.get('updated_at'), 'coins': src.get('coins') or [],
+            'updating': running, 'took_s': src.get('took_s')}
