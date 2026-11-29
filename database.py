@@ -56,6 +56,10 @@ def init_db():
             ('source', 'TEXT'),
             ('snapshot', 'TEXT'),   # 盤面紀錄（K 棒＋當下數據，JSON）
             ('lights', 'TEXT'),     # 偏見紅綠燈：訊號當下 15m/30m/1h/4h/1d 的偏見，JSON {"15m": 1 多 / -1 空 / 0 看不出來}
+            ('data_sop', 'TEXT'),   # 數據 SOP 分析（訊號當下，照講義：OI／CVD／多空比／資金費率／象限），完整 JSON
+            ('data_brief', 'TEXT'), # 上面那包的精簡版（卡片用）：{"b": 偏見, "h": 標題, "s": [三行], "sc": 現貨確認}
+            ('mfe_r', 'REAL'),      # 進場後最多往有利方向走了幾 R
+            ('mae_r', 'REAL'),      # 進場後最多往不利方向走了幾 R
         ]:
             try:
                 conn.execute(f'ALTER TABLE signals ADD COLUMN {col_name} {col_type}')
@@ -264,7 +268,7 @@ def close_signal(signal_id: int, status: str, closed_at: int):
 
 def _list_cols(conn) -> str:
     # 列表不帶整包盤面（很大），只帶「有沒有盤面」
-    cols = [r[1] for r in conn.execute('PRAGMA table_info(signals)') if r[1] != 'snapshot']
+    cols = [r[1] for r in conn.execute('PRAGMA table_info(signals)') if r[1] not in ('snapshot', 'data_sop')]
     return ', '.join(cols) + ', (snapshot IS NOT NULL) AS has_snapshot'
 
 
@@ -282,6 +286,43 @@ def get_recent_signals(limit: int = 100, strategy: str = None) -> list:
             ).fetchall()
         conn.close()
         return [dict(row) for row in rows]
+
+
+def get_symbol_trades(symbol_base: str, strategy: str = None, timeframe: str = None,
+                      start_ms: int = None, end_ms: int = None, limit: int = 300) -> list:
+    """某個幣的訊號（統計頁「幣種進出場」用），新到舊。symbol_base 例如 'SOL'。"""
+    q = ("SELECT id, symbol, direction, entry_price, sl_price, tp_price, status, candle_time, detected_at, closed_at, "
+         "timeframe, total_score, score_max, lights, data_brief, mfe_r, mae_r, warning FROM signals WHERE symbol LIKE ?")
+    params = [symbol_base + '/%']
+    if strategy:
+        q += ' AND strategy = ?'
+        params.append(strategy)
+    if timeframe:
+        q += ' AND (timeframe = ? OR timeframe IS NULL)' if timeframe == '5m' else ' AND timeframe = ?'
+        params.append(timeframe)
+    if start_ms is not None:
+        q += ' AND detected_at >= ?'
+        params.append(start_ms)
+    if end_ms is not None:
+        q += ' AND detected_at <= ?'
+        params.append(end_ms)
+    q += ' ORDER BY candle_time DESC LIMIT ?'
+    params.append(limit)
+    with _lock:
+        conn = get_connection()
+        rows = conn.execute(q, params).fetchall()
+        conn.close()
+    out = []
+    for r in rows:
+        d = dict(r)
+        for k in ('lights', 'data_brief'):
+            try:
+                d[k] = json.loads(d[k]) if d.get(k) else None
+            except Exception:
+                d[k] = None
+        d['r'] = round(_row_r_multiple(d), 2) if d['status'] in ('tp_hit', 'sl_hit') else None
+        out.append(d)
+    return out
 
 
 def get_signal(signal_id: int):
@@ -323,6 +364,34 @@ def set_lights(signal_id: int, lights: dict):
         conn.close()
     if full:
         cloud_backup.push('signal', [dict(full)])
+
+
+def set_data_sop(signal_id: int, analysis: dict):
+    """記下這筆訊號當下的數據 SOP 分析（完整＋精簡），並備份到雲端。"""
+    brief = None
+    if analysis and analysis.get('ok'):
+        t = analysis.get('text') or {}
+        brief = {'b': analysis.get('bias'), 'h': t.get('head'), 's': t.get('short'), 'sc': analysis.get('spot_confirm')}
+    elif analysis:
+        brief = {'b': None, 'h': '數據無資料', 's': [analysis.get('error') or '抓不到'], 'na': True}
+    with _lock:
+        conn = get_connection()
+        conn.execute('UPDATE signals SET data_sop = ?, data_brief = ? WHERE id = ?',
+                     (json.dumps(analysis, ensure_ascii=False), json.dumps(brief, ensure_ascii=False), signal_id))
+        conn.commit()
+        full = conn.execute('SELECT * FROM signals WHERE id = ?', (signal_id,)).fetchone()
+        conn.close()
+    if full:
+        cloud_backup.push('signal', [dict(full)])
+
+
+def update_excursion(signal_id: int, mfe_r: float, mae_r: float):
+    """更新進場後最大有利／不利幅度（R）。只在變大時才寫，結單時會跟著備份。"""
+    with _lock:
+        conn = get_connection()
+        conn.execute('UPDATE signals SET mfe_r = ?, mae_r = ? WHERE id = ?', (mfe_r, mae_r, signal_id))
+        conn.commit()
+        conn.close()
 
 
 LIGHT_TFS = ('15m', '30m', '1h', '4h', '1d')
@@ -431,6 +500,227 @@ def get_scan_symbols_cached():
         return json.loads(row['symbols_json']), row['updated_at']
 
 
+# ==================== 進階統計（統計頁第二批）====================
+_WEEK = ['一', '二', '三', '四', '五', '六', '日']
+_SESS = [('D', 'D段 16-20'), ('X', 'X段 20-24'), ('M', 'M段 12-16'), ('A', 'A段 8-12'), ('N', '半夜 0-8')]
+_HOLD = [(30, '30 分內'), (60, '30 分～1 小時'), (120, '1～2 小時'), (240, '2～4 小時'), (480, '4～8 小時'), (None, '8 小時以上')]
+
+
+def _tw_hour(ms):
+    return int((ms // 3_600_000 + 8) % 24)
+
+
+def _sess_code(h):
+    return 'A' if 8 <= h < 12 else 'M' if 12 <= h < 16 else 'D' if 16 <= h < 20 else 'X' if 20 <= h < 24 else 'N'
+
+
+class _G:
+    """一個分組：筆數、贏幾筆、總 R。"""
+    __slots__ = ('n', 'w', 'r')
+
+    def __init__(self):
+        self.n, self.w, self.r = 0, 0, 0.0
+
+    def add(self, win, rm):
+        self.n += 1
+        self.w += 1 if win else 0
+        self.r += rm
+
+    def out(self, label=None):
+        d = {'n': self.n, 'win_rate': (self.w / self.n * 100) if self.n else None, 'r': round(self.r, 2)}
+        if label is not None:
+            d['label'] = label
+        return d
+
+
+def _dir_table(groups, order):
+    """[{label, long:{...}, short:{...}, all:{...}}]，只列有資料的列。"""
+    out = []
+    for key, label in order:
+        g = groups.get(key)
+        if not g:
+            continue
+        row = {'label': label, 'long': g['long'].out(), 'short': g['short'].out(), 'all': g['all'].out()}
+        if row['all']['n']:
+            out.append(row)
+    return out
+
+
+def _dir_add(groups, key, direction, win, rm):
+    g = groups.setdefault(key, {'long': _G(), 'short': _G(), 'all': _G()})
+    g[direction if direction in ('long', 'short') else 'long'].add(win, rm)
+    g['all'].add(win, rm)
+
+
+def _score_label(ts, smax):
+    if ts is None:
+        return '無分數'
+    if (smax or 40) != 100:
+        return '舊版分數'
+    return '70-100' if ts >= 70 else '50-69' if ts >= 50 else '30-49' if ts >= 30 else '0-29'
+
+
+def _extra_stats(rows) -> dict:
+    ls = {'long': _G(), 'short': _G()}
+    sess, hours, week = {}, {}, {}
+    hold = {'win': {}, 'loss': {}}
+    hold_min = {'win': [], 'loss': []}
+    rel = {}
+    oi_state, cvd_type, ls_read, funding = {}, {}, {}, {}
+    quad = {'1h': {}, '4h': {}, '24h': {}}
+    zone = {'1h': {}, '4h': {}, '24h': {}}
+    divdown = {}
+    lights_x = {}
+    score_x = {}
+    bias_done = {}
+    mfe_loss, mae_win = {}, {}
+    mfe_vals, mae_vals = [], []
+    streak = {'win_max': 0, 'loss_max': 0, 'cur': 0, 'cur_type': None}
+    peak = dd = acc = 0.0
+    run_type, run_len = None, 0
+    n_data = 0
+
+    for r in rows:
+        win = r['status'] == 'tp_hit'
+        rm = _row_r_multiple(r)
+        d = r['direction']
+        ls.setdefault(d, _G()).add(win, rm)
+
+        # 連勝連敗、最大回撤
+        t = 'win' if win else 'loss'
+        run_len = run_len + 1 if t == run_type else 1
+        run_type = t
+        streak[t + '_max'] = max(streak[t + '_max'], run_len)
+        acc += rm
+        peak = max(peak, acc)
+        dd = max(dd, peak - acc)
+
+        ct = r['candle_time'] or r['detected_at']
+        h = _tw_hour(ct)
+        sess.setdefault(_sess_code(h), _G()).add(win, rm)
+        hours.setdefault(h, _G()).add(win, rm)
+        wd = int(((ct + 8 * 3_600_000) // 86_400_000 + 3) % 7)   # 台灣日期的星期（0＝週一；1970/1/1 是週四）
+        week.setdefault(wd, _G()).add(win, rm)
+
+        if r['closed_at'] and r['detected_at']:
+            mins = max(0, (r['closed_at'] - r['detected_at']) / 60_000)
+            hold_min[t].append(mins)
+            for lim, lab in _HOLD:
+                if lim is None or mins < lim:
+                    hold[t][lab] = hold[t].get(lab, 0) + 1
+                    break
+
+        done = bool(r['warning'] and '偏見已完成' in r['warning'])
+        bias_done.setdefault('已完成' if done else '未完成', _G()).add(win, rm)
+
+        # 進場後最大有利／不利幅度
+        if r['mfe_r'] is not None and not win:
+            v = r['mfe_r']
+            lab = '0～0.25R' if v < 0.25 else '0.25～0.5R' if v < 0.5 else '0.5～0.75R' if v < 0.75 else '0.75R 以上（差一點止盈）'
+            mfe_loss[lab] = mfe_loss.get(lab, 0) + 1
+            mfe_vals.append(v)
+        if r['mae_r'] is not None and win:
+            v = r['mae_r']
+            lab = '0～0.25R' if v < 0.25 else '0.25～0.5R' if v < 0.5 else '0.5～0.75R' if v < 0.75 else '0.75R 以上（差一點止損）'
+            mae_win[lab] = mae_win.get(lab, 0) + 1
+            mae_vals.append(v)
+
+        # 紅綠燈順勢燈數
+        lg = None
+        try:
+            lights = json.loads(r['lights']) if r['lights'] else None
+        except Exception:
+            lights = None
+        if lights:
+            want = 1 if d == 'long' else -1
+            k = sum(1 for tf in LIGHT_TFS if lights.get(tf) == want)
+            lg = '順勢 4-5 顆' if k >= 4 else '2-3 顆' if k >= 2 else '逆勢 0-1 顆'
+
+        # 數據
+        a = None
+        try:
+            a = json.loads(r['data_sop']) if r['data_sop'] else None
+        except Exception:
+            a = None
+        if not a:
+            continue
+        if not a.get('ok'):
+            rel.setdefault('na', _G()).add(win, rm)
+            continue
+        n_data += 1
+        b = a.get('bias')
+        rk = 'none' if not b else ('support' if b == d else 'oppose')
+        rel.setdefault(rk, _G()).add(win, rm)
+        _dir_add(oi_state, (a.get('oi') or {}).get('state') or 'na', d, win, rm)
+        c = (a.get('cvd') or {}).get('contract')
+        _dir_add(cvd_type, c['key'] if c else 'none', d, win, rm)
+        lsr = a.get('ls') or {}
+        _dir_add(ls_read, ('na' if lsr.get('now') is None else ('with' if lsr.get('favors') == d else 'against' if lsr.get('favors') else 'neutral')), d, win, rm)
+        fr = a.get('funding')
+        _dir_add(funding, 'na' if fr is None else ('pos' if fr > 0 else 'neg' if fr < 0 else 'zero'), d, win, rm)
+        for w in ('1h', '4h', '24h'):
+            q = (a.get('quadrant') or {}).get(w)
+            if q:
+                _dir_add(quad[w], q, d, win, rm)
+            z = (a.get('zone') or {}).get(w)
+            if z is not None:
+                _dir_add(zone[w], 'in' if z else 'out', d, win, rm)
+        if c:
+            _dir_add(divdown, 'yes' if a.get('div_but_oi_down') else 'no', d, win, rm)
+        if lg:
+            lights_x.setdefault((lg, rk), _G()).add(win, rm)
+        score_x.setdefault((_score_label(r['total_score'], r['score_max']), rk), _G()).add(win, rm)
+
+    rel_order = [('support', '數據支持（同方向）'), ('none', '數據無偏見'), ('oppose', '數據反方向'), ('na', '無數據')]
+    cols = [('support', '支持'), ('none', '無偏見'), ('oppose', '反方向')]
+
+    def cross(store, row_labels):
+        out = []
+        for rl in row_labels:
+            cells = {ck: (store[(rl, ck)].out() if (rl, ck) in store else {'n': 0, 'win_rate': None, 'r': 0}) for ck, _ in cols}
+            if any(cells[ck]['n'] for ck, _ in cols):
+                out.append({'label': rl, 'cells': cells})
+        return out
+
+    def med(v):
+        if not v:
+            return None
+        v = sorted(v)
+        return round(v[len(v) // 2], 1)
+
+    q_order = [('Q1', 'Q1 多頭建倉（OI↑ 價↑）'), ('Q2', 'Q2 空頭平倉（OI↓ 價↑）'), ('Q3', 'Q3 多頭平倉（OI↓ 價↓）'), ('Q4', 'Q4 空頭建倉（OI↑ 價↓）')]
+    return {
+        'n_data': n_data,
+        'long_short': [ls['long'].out('做多'), ls['short'].out('做空')],
+        'streak': {'win_max': streak['win_max'], 'loss_max': streak['loss_max'],
+                   'current': run_len, 'current_type': run_type, 'max_dd': round(dd, 2)},
+        'session': [sess[k].out(lab) for k, lab in _SESS if k in sess],
+        'hours': [hours[h].out(f'{h:02d}點') for h in range(24) if h in hours],
+        'weekday': [week[i].out('週' + _WEEK[i]) for i in range(7) if i in week],
+        'hold': {'win': [{'label': lab, 'n': hold['win'].get(lab, 0)} for _, lab in _HOLD],
+                 'loss': [{'label': lab, 'n': hold['loss'].get(lab, 0)} for _, lab in _HOLD],
+                 'win_median': med(hold_min['win']), 'loss_median': med(hold_min['loss'])},
+        'bias_done': [bias_done[k].out(k) for k in ('未完成', '已完成') if k in bias_done],
+        'excursion': {
+            'loss_mfe': [{'label': k, 'n': mfe_loss.get(k, 0)} for k in ('0～0.25R', '0.25～0.5R', '0.5～0.75R', '0.75R 以上（差一點止盈）')],
+            'win_mae': [{'label': k, 'n': mae_win.get(k, 0)} for k in ('0～0.25R', '0.25～0.5R', '0.5～0.75R', '0.75R 以上（差一點止損）')],
+            'loss_mfe_avg': round(sum(mfe_vals) / len(mfe_vals), 2) if mfe_vals else None,
+            'win_mae_avg': round(sum(mae_vals) / len(mae_vals), 2) if mae_vals else None,
+        },
+        'data_rel': [rel[k].out(lab) for k, lab in rel_order if k in rel],
+        'oi_state': _dir_table(oi_state, [('rising', 'OI 持續上升'), ('flat', 'OI 沒什麼變化'), ('falling', 'OI 下降'), ('na', '無資料')]),
+        'cvd_type': _dir_table(cvd_type, [('sell_absorb', '賣單被吸收（偏多）'), ('buy_absorb', '買單被吸收（偏空）'),
+                                          ('sell_exhaust', '賣方疲乏（偏多）'), ('buy_exhaust', '買方疲乏（偏空）'), ('none', '沒有背離')]),
+        'div_oi_down': _dir_table(divdown, [('yes', '有背離但 OI 下降'), ('no', '有背離、OI 沒下降')]),
+        'ls_read': _dir_table(ls_read, [('with', '多空比對訊號有利'), ('neutral', '多空比中性'), ('against', '多空比對訊號不利'), ('na', '無資料')]),
+        'funding': _dir_table(funding, [('pos', '資金費率正（多付空）'), ('neg', '資金費率負（空付多）'), ('zero', '資金費率 0'), ('na', '無資料')]),
+        'quadrant': {w: _dir_table(quad[w], q_order) for w in ('1h', '4h', '24h')},
+        'zone': {w: _dir_table(zone[w], [('in', '在主力建倉區'), ('out', '不在')]) for w in ('1h', '4h', '24h')},
+        'lights_x': cross(lights_x, ['順勢 4-5 顆', '2-3 顆', '逆勢 0-1 顆']),
+        'score_x': cross(score_x, ['70-100', '50-69', '30-49', '0-29', '舊版分數', '無分數']),
+    }
+
+
 def _row_r_multiple(r) -> float:
     entry = r['entry_price']
     sl = r['sl_price']
@@ -453,7 +743,8 @@ def _row_r_multiple(r) -> float:
 
 def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, timeframe: str = None):
     # 只取算統計需要的欄位 (不抓很長的 score_detail 文字，比較快)
-    query = ("SELECT symbol, direction, entry_price, sl_price, tp_price, status, total_score, score_max, lights "
+    query = ("SELECT id, symbol, direction, entry_price, sl_price, tp_price, status, total_score, score_max, lights, "
+             "candle_time, detected_at, closed_at, warning, data_sop, mfe_r, mae_r, timeframe "
              "FROM signals WHERE status IN ('tp_hit', 'sl_hit')")
     params = []
     if strategy:
@@ -481,7 +772,8 @@ def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, ti
 
     if not rows:
         return {'total': 0, 'wins': 0, 'losses': 0, 'win_rate': 0.0, 'total_r': 0.0,
-                'curve': [], 'by_score': [], 'by_lights': {'n': 0, 'by_count': [], 'by_tf': []}}, []
+                'curve': [], 'by_score': [], 'by_lights': {'n': 0, 'by_count': [], 'by_tf': []},
+                'extra': _extra_stats([])}, []
 
     by_symbol = {}
     total_r = 0.0
@@ -548,6 +840,7 @@ def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, ti
         'curve': curve[-300:],
         'by_score': by_score,
         'by_lights': _lights_stats(rows),
+        'extra': _extra_stats(rows),
     }
 
     per_symbol = []
