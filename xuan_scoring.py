@@ -2,14 +2,14 @@
 XUAN 3+1 專用的 100 分評分（只看結構和時段，數據面 OI/CVD 已拿掉）。
 
 分項（每一項都會分開記錄，之後可以在紙上驗證裡看哪一項真的有用）：
-  日線偏見 20 | 4H偏見 15                 -> 順勢才給分，逆勢 0 分
-  15分結構 15 | 5分結構 10                -> BOS/CHoCH方向 60% + 高低點排列 40%
-  偏見未完成 15                            -> 做多：今天還沒碰到昨天高點；做空：還沒碰到昨天低點
+  日線偏見 22 | 4H偏見 18 | 1H偏見 10      -> 順勢才給分，逆勢 0 分
+  大一級結構 25                            -> 5m 訊號看 15m、15m 訊號看 1H：BOS/CHoCH方向 60% + 高低點排列 40%
+                                              （訊號本身就是自己週期的結構轉向，所以不再算同週期結構）
   4H流動性獵取 10                          -> 做多：這根(或上一根)4H 刺破前一根 4H 低點又收回；做空反過來
   4H內時段 10                              -> 第3小時10、第1小時5、第2小時3、第4小時0
-  日內時段 5                               -> 8-12點5、12-16點3、16-24點2、0-8點0（台灣時間）
+  日內時段 5                               -> D段(16-20)5、X段(20-24)3、M段(12-16)2、A段(8-12)2、半夜(0-8)0（台灣時間）
 
-這版分數是依使用者超人交易紀錄 61 筆的實際結果調整的（2026-11）。
+2026-11-29 改版：拿掉「偏見未完成」15 分，偏見已完成只當警告；加 1H 偏見；結構改看大一級。
 
 警告（不擋訊號，只標記）：
   1. 訊號落在 4H K棒的第 4 個小時（回調段）
@@ -34,15 +34,15 @@ import smc_structure
 
 logger = logging.getLogger(__name__)
 
-W_BIAS_DAY, W_BIAS_4H = 20, 15
-W_STRUCT_15M, W_STRUCT_5M = 15, 10
-W_PENDING = 15
+W_BIAS_DAY, W_BIAS_4H, W_BIAS_1H = 22, 18, 10
+W_STRUCT_UP = 25
 W_SWEEP_4H = 10
 W_SESSION_4H, W_SESSION_DAY = 10, 5
-MAX_TOTAL = (W_BIAS_DAY + W_BIAS_4H + W_STRUCT_15M + W_STRUCT_5M + W_PENDING + W_SWEEP_4H +
+MAX_TOTAL = (W_BIAS_DAY + W_BIAS_4H + W_BIAS_1H + W_STRUCT_UP + W_SWEEP_4H +
              W_SESSION_4H + W_SESSION_DAY)   # = 100
 
-DAY_SESSION_POINTS = {'A': 5, 'M': 3, 'D': 2, 'N': 0}
+DAY_SESSION_POINTS = {'D': 5, 'X': 3, 'M': 2, 'A': 2, 'N': 0}
+UP_TF = {'5m': '15m', '15m': '1h'}      # 大一級結構看哪個週期
 H4_SESSION_POINTS = {3: 10, 1: 5, 2: 3, 4: 0}
 
 DAY_MS = 86_400_000
@@ -51,7 +51,7 @@ H4_MS = 14_400_000
 # 方便測試時替換
 fetch_closed = exchange_client.fetch_closed_candles
 
-_CANDLE_JOBS = (('1d', 6), ('4h', 6), ('1h', 6), ('15m', 300), ('5m', 300))
+_CANDLE_JOBS = (('1d', 6), ('4h', 6), ('1h', 300), ('15m', 300), ('5m', 300))
 
 
 def _item(key, label, score, max_points, note):
@@ -77,7 +77,7 @@ def gather(symbol: str, signal_timeframe: str = '5m') -> dict:
         candles = {tf: f.result() for tf, f in futs.items()}
 
     incomplete = any(v is None for v in candles.values())
-    return {'candles': candles, 'incomplete': incomplete}
+    return {'candles': candles, 'incomplete': incomplete, 'signal_tf': signal_timeframe or '5m'}
 
 
 def bias_progress(candles: dict, direction: str, signal_ms: int):
@@ -135,7 +135,7 @@ def sweep_4h(candles: dict, direction: str, signal_ms: int):
     return False, '沒有掃流動性'
 
 
-def score(inputs: dict, direction: str, candle_time_ms: int) -> dict:
+def score(inputs: dict, direction: str, candle_time_ms: int, signal_timeframe: str = None) -> dict:
     """用 gather() 抓好的資料算出 100 分。回傳 dict：
       total / max / oi_score / cvd_score(固定0，相容舊欄位) / detail(list) / note / warning / incomplete / daily_bias
     """
@@ -144,9 +144,12 @@ def score(inputs: dict, direction: str, candle_time_ms: int) -> dict:
     items = []
     daily_bias = None
 
-    # ---- 偏見 (日 / 4H) ----
+    sig_tf = signal_timeframe or inputs.get('signal_tf') or '5m'
+
+    # ---- 偏見 (日 / 4H / 1H) ----
     for tf, key, label, weight in (('1d', 'bias_d', '日線偏見', W_BIAS_DAY),
-                                   ('4h', 'bias_4h', '4H偏見', W_BIAS_4H)):
+                                   ('4h', 'bias_4h', '4H偏見', W_BIAS_4H),
+                                   ('1h', 'bias_1h', '1H偏見', W_BIAS_1H)):
         c = candles.get(tf)
         if c is None or len(c) < 2:
             items.append(_item(key, label, 0, weight, '無資料'))
@@ -161,19 +164,18 @@ def score(inputs: dict, direction: str, candle_time_ms: int) -> dict:
         else:
             items.append(_item(key, label, 0, weight, '逆勢'))
 
-    # ---- 偏見完成了沒 ----
+    # ---- 偏見完成了沒（不給分，只當警告）----
     done, done_note = bias_progress(candles, direction, candle_time_ms)
-    items.append(_item('bias_pending', '偏見未完成', W_PENDING if done is False else 0, W_PENDING, done_note))
 
-    # ---- 結構 (15m / 5m) ----
-    for tf, key, label, weight in (('15m', 'st_15m', '15分結構', W_STRUCT_15M),
-                                   ('5m', 'st_5m', '5分結構', W_STRUCT_5M)):
-        c = candles.get(tf)
-        res = smc_structure.score_structure(direction, c, weight) if c else None
-        if res is None:
-            items.append(_item(key, label, 0, weight, '無資料'))
-        else:
-            items.append(_item(key, label, res[0], weight, res[1]))
+    # ---- 大一級結構：5m 訊號看 15m、15m 訊號看 1H ----
+    up = UP_TF.get(sig_tf, '15m')
+    c = candles.get(up)
+    res = smc_structure.score_structure(direction, c, W_STRUCT_UP) if c and len(c) >= 20 else None
+    up_label = ('1H' if up == '1h' else up.replace('m', '分')) + '結構'
+    if res is None:
+        items.append(_item('st_up', up_label, 0, W_STRUCT_UP, '無資料'))
+    else:
+        items.append(_item('st_up', up_label, res[0], W_STRUCT_UP, res[1]))
 
     # ---- 4H 流動性獵取 ----
     hit, sweep_note = sweep_4h(candles, direction, candle_time_ms)
@@ -195,7 +197,7 @@ def score(inputs: dict, direction: str, candle_time_ms: int) -> dict:
     if daily_bias is not None and daily_bias != direction:
         reasons.append('日線偏見逆勢')
     if done:
-        reasons.append('偏見已完成 (' + done_note + ')')
+        reasons.append('偏見已完成，要注意（' + done_note + '）')
     warning = '；'.join(reasons) if reasons else None
 
     note = ' ｜ '.join(f"{i['l']}{i['s']}/{i['m']}({i['n']})" for i in items)
