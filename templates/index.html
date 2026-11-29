@@ -200,6 +200,45 @@
         .res-chip { font-weight: 700; border-radius: 7px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
         .res-chip.w { background: var(--long-soft); color: var(--long); } .res-chip.l { background: var(--short-soft); color: var(--short); } .res-chip.o { background: var(--gold-soft); color: var(--gold); }
 
+        /* ---------- 績效分析（AI 問答＋篩選器）---------- */
+        .an-card { border: 1px solid var(--border); border-radius: 16px; background: var(--panel); margin-bottom: 22px; min-width: 0; max-width: 100%; overflow: hidden; contain: inline-size; }
+        #anResult, #anBody { min-width: 0; }
+        .an-head { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px; cursor: pointer; user-select: none; flex-wrap: wrap; }
+        .an-head span { font-weight: 800; font-size: 16px; } .an-head small { color: var(--text-dim); font-size: 12px; } .an-head b { margin-left: auto; color: var(--text-dim); }
+        #anBody { padding: 0 18px 18px; }
+        .an-ai { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--cell); margin-bottom: 14px; }
+        .an-ai-row { display: flex; gap: 8px; }
+        .an-ai-row input { flex: 1; min-width: 0; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 0 12px; font-size: 14px; }
+        .an-btn { height: 40px; padding: 0 18px; border: none; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 700; cursor: pointer; }
+        .an-btn:disabled { opacity: 0.45; cursor: default; }
+        .an-btn.ghost { background: transparent; color: var(--text-dim); border: 1px solid var(--border); height: 32px; padding: 0 12px; font-weight: 600; }
+        .an-ai-status { font-size: 12px; color: var(--text-dim); margin-top: 6px; }
+        .an-msg { margin-top: 10px; font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; }
+        .an-msg.q { color: var(--text-dim); } .an-msg.q::before { content: '你：'; font-weight: 700; }
+        .an-msg.a { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+        .an-msg.err { color: var(--short); }
+        .an-fhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: var(--cell); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: var(--text); cursor: pointer; font-size: 13px; }
+        .an-fhead span { color: var(--accent); } .an-fhead i { margin-left: auto; font-style: normal; color: var(--text-dim); font-size: 12px; }
+        #anFilters { padding: 4px 2px 0; }
+        .an-sec { font-size: 12px; font-weight: 700; color: var(--accent); margin: 12px 0 6px; }
+        .an-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px; }
+        .an-row > .lab { width: 92px; color: var(--text-dim); flex-shrink: 0; }
+        .an-chip { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-dim); font-size: 12.5px; cursor: pointer; }
+        .an-chip.on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+        .an-num { width: 64px; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 0 8px; }
+        .an-row input[type=date] { height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 0 6px; }
+        .an-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; font-size: 13px; color: var(--text-dim); }
+        .an-actions select { height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 0 8px; }
+        .an-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; }
+        .an-kpi { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--cell); }
+        .an-kpi .l { font-size: 11.5px; color: var(--text-dim); } .an-kpi .v { font-size: 20px; font-weight: 800; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+        .an-kpi .d { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+        .an-warn { margin-top: 10px; font-size: 12.5px; color: var(--gold); }
+        #anCurve { width: 100%; height: 180px; display: block; margin-top: 12px; }
+        .an-trades { max-height: 360px; overflow: auto; margin-top: 12px; }
+        #anResult td.lab, #anResult td, #anResult th { white-space: nowrap; }
+        @media (max-width: 760px) { .an-row > .lab { width: 100%; } #anResult .bar-cell { display: none; } }
+
         /* ---------- 數據分析 ---------- */
         .ds-box { margin-bottom: 12px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.6; border: 1px solid var(--border); background: var(--cell); }
         .ds-box .ds-h { font-weight: 800; margin-bottom: 2px; font-size: 13px; }
@@ -528,6 +567,29 @@
         </div>
 
         <div id="pageStats" style="display: none;">
+            {% if show_journal %}
+            <div class="an-card" id="anCard">
+                <div class="an-head" id="anToggle"><span>績效分析</span><small>用白話問 AI，或自己挑條件看績效（只有你看得到）</small><b id="anArrow">▾</b></div>
+                <div id="anBody">
+                    <div class="an-ai">
+                        <div class="an-ai-row">
+                            <input id="anQ" maxlength="300" placeholder="例如：D 段做空、數據支持的勝率多少？哪個時段最爛？" autocomplete="off">
+                            <button type="button" class="an-btn" id="anAsk">問</button>
+                        </div>
+                        <div class="an-ai-status" id="anAiStatus">載入中…</div>
+                        <div id="anChat"></div>
+                    </div>
+                    <button type="button" class="an-fhead" id="anFHead"><b>篩選條件</b><span id="anFSum">全部</span><i id="anFArrow">▸ 點這裡挑條件</i></button>
+                    <div id="anFilters" style="display:none"></div>
+                    <div class="an-actions">
+                        <label>分組看 <select id="anGroup"></select></label>
+                        <button type="button" class="an-btn ghost" id="anReset">清除條件</button>
+                        <span id="anMeta"></span>
+                    </div>
+                    <div id="anResult"><div class="empty">載入中…</div></div>
+                </div>
+            </div>
+            {% endif %}
             <div class="section-head first">
                 <span class="sh-left">整體績效<span class="count">僅計入已平倉訊號</span></span>
                 <div class="range-bar" id="rangeBar">
@@ -760,7 +822,7 @@
                 document.getElementById('pageFlow').style.display = page === 'flow' ? 'block' : 'none';
                 if (page === 'flow') flowOpen(); else flowClose();
                 if (page === 'settings') { renderSettings(); pushRefresh(); }
-                if (page === 'stats') setTimeout(maybeLoadCoin, 0);
+                if (page === 'stats') { setTimeout(maybeLoadCoin, 0); anInit(); }
                 if (mobileMq.matches) setDrawer(false);
                 window.scrollTo(0, 0);
             });
@@ -1680,6 +1742,255 @@
         }
         window.addEventListener('resize', function() { if (document.getElementById('pageFlow').style.display !== 'none') flowRender(); });
 
+        // ==================== 統計頁：績效分析（AI 問答＋篩選器，只有登入的人有）====================
+        var anState = { f: {}, group: '', meta: null, hist: [], timer: null, inited: false, last: null };
+        var AN_DEFS = [
+            { sec: '基本' },
+            { k: 'strategy', l: '策略', o: [['xuan', '3+1'], ['liq', '流動性']] },
+            { k: 'tf', l: '週期', o: [['5m', '5m'], ['15m', '15m']] },
+            { k: 'dir', l: '方向', o: [['long', '做多'], ['short', '做空']] },
+            { k: 'symbol', l: '幣種', o: 'symbols' },
+            { k: 'date', l: '日期', date: true },
+            { sec: '時間（台灣時間）' },
+            { k: 'sess', l: '時段', o: [['A', 'A 8-12'], ['M', 'M 12-16'], ['D', 'D 16-20'], ['X', 'X 20-24'], ['N', '半夜 0-8']] },
+            { k: 'weekday', l: '星期', o: [[0, '一'], [1, '二'], [2, '三'], [3, '四'], [4, '五'], [5, '六'], [6, '日']] },
+            { k: 'hour', l: '幾點', o: 'hours' },
+            { sec: '訊號品質' },
+            { k: 'score', l: '分數（滿分100）', range: [0, 100] },
+            { k: 'lights', l: '紅綠燈順勢', range: [0, 5] },
+            { k: 'bias_done', l: '偏見已完成', b: [[true, '有警示'], [false, '沒警示']] },
+            { k: 'bias_d', l: '日線偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
+            { k: 'bias_4h', l: '4H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
+            { k: 'bias_1h', l: '1H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
+            { sec: '數據面' },
+            { k: 'data_rel', l: '數據跟訊號', o: [['support', '支持'], ['oppose', '反方向'], ['none', '無偏見'], ['na', '抓不到']] },
+            { k: 'data_strength', l: '數據強弱', o: [['strong', '強'], ['weak', '弱']] },
+            { k: 'oi', l: 'OI', o: [['rising', '上升'], ['flat', '持平'], ['falling', '下降']] },
+            { k: 'cvd', l: 'CVD 背離', o: [['sell_absorb', '賣單被吸收'], ['buy_absorb', '買單被吸收'], ['sell_exhaust', '賣方疲乏'], ['buy_exhaust', '買方疲乏'], ['none', '沒有']] },
+            { k: 'ls', l: '多空比', o: [['with', '對訊號有利'], ['against', '不利'], ['neutral', '中性']] },
+            { k: 'funding', l: '資金費率', o: [['pos', '正'], ['neg', '負']] },
+            { k: 'quad4h', l: '4H 象限', o: [['Q1', 'Q1'], ['Q2', 'Q2'], ['Q3', 'Q3'], ['Q4', 'Q4']] },
+            { k: 'zone4h', l: '主力建倉區', b: [[true, '在'], [false, '不在']] }
+        ];
+        var AN_GROUPS = [['', '不分組'], ['dir', '做多／做空'], ['tf', '週期'], ['strategy', '策略'], ['symbol', '幣種'], ['sess', '時段'], ['weekday', '星期'], ['hour', '幾點'],
+            ['score_bucket', '分數區間'], ['lights', '紅綠燈燈數'], ['bias_done', '偏見已完成'], ['bias_d', '日線偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
+            ['data_rel', '數據跟訊號'], ['data_strength', '數據強弱'], ['oi', 'OI'], ['cvd', 'CVD 背離'], ['ls', '多空比'], ['funding', '資金費率'], ['quad4h', '4H 象限'], ['zone4h', '主力建倉區']];
+        function anInit() {
+            if (anState.inited || !document.getElementById('anCard')) return;
+            anState.inited = true;
+            try { if (localStorage.getItem('xuanAnClosed') === '1') anSetOpen(false); } catch (e) {}
+            document.getElementById('anToggle').addEventListener('click', function() { anSetOpen(document.getElementById('anBody').style.display === 'none'); });
+            document.getElementById('anGroup').innerHTML = AN_GROUPS.map(function(g) { return '<option value="' + g[0] + '">' + g[1] + '</option>'; }).join('');
+            document.getElementById('anGroup').addEventListener('change', function() { anState.group = this.value; anQuery(); });
+            document.getElementById('anReset').addEventListener('click', function() { anState.f = {}; anRenderFilters(); anQuery(); });
+            document.getElementById('anFHead').addEventListener('click', function() {
+                var box = document.getElementById('anFilters'), open = box.style.display === 'none';
+                box.style.display = open ? '' : 'none';
+                document.getElementById('anFArrow').textContent = open ? '▾ 收起來' : '▸ 點這裡挑條件';
+            });
+            document.getElementById('anAsk').addEventListener('click', anAsk);
+            document.getElementById('anQ').addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing) anAsk(); });
+            fetch('/api/analysis/meta').then(function(r) { return r.json(); }).then(function(j) {
+                anState.meta = j;
+                anAiStatus(j.ai);
+                document.getElementById('anMeta').textContent = j.n ? '共 ' + j.n + ' 筆已結束（' + j.first_date + ' ～ ' + j.last_date + '）' : '';
+                anRenderFilters();
+                anQuery();
+            }).catch(function() { document.getElementById('anResult').innerHTML = '<div class="empty">載入失敗</div>'; });
+        }
+        function anSetOpen(open) {
+            document.getElementById('anBody').style.display = open ? '' : 'none';
+            document.getElementById('anArrow').textContent = open ? '▾' : '▸';
+            try { localStorage.setItem('xuanAnClosed', open ? '0' : '1'); } catch (e) {}
+        }
+        function anAiStatus(ai) {
+            var el = document.getElementById('anAiStatus'), btn = document.getElementById('anAsk');
+            if (!ai || !ai.enabled) {
+                el.textContent = 'AI 問答還沒開（要在 Render 加上 ANTHROPIC_API_KEY）。下面的篩選器可以直接用。';
+                btn.disabled = true;
+                return;
+            }
+            btn.disabled = false;
+            el.textContent = '今天問了 ' + ai.used_today + '／' + ai.limit + ' 題　·　AI 用了哪些條件，會自動勾在下面';
+        }
+        function anVal(v) { return typeof v === 'string' ? '"' + v + '"' : String(v); }
+        function anRenderFilters() {
+            var m = anState.meta || {}, f = anState.f, h = '';
+            AN_DEFS.forEach(function(d) {
+                if (d.sec) { h += '<div class="an-sec">' + d.sec + '</div>'; return; }
+                h += '<div class="an-row"><span class="lab">' + d.l + '</span>';
+                if (d.range) {
+                    h += '<input class="an-num" type="number" data-ank="' + d.k + '_min" min="' + d.range[0] + '" max="' + d.range[1] + '" value="' + (f[d.k + '_min'] != null ? f[d.k + '_min'] : '') + '" placeholder="最低">' +
+                         '<span>～</span><input class="an-num" type="number" data-ank="' + d.k + '_max" min="' + d.range[0] + '" max="' + d.range[1] + '" value="' + (f[d.k + '_max'] != null ? f[d.k + '_max'] : '') + '" placeholder="最高">';
+                } else if (d.date) {
+                    h += '<input type="date" data-ank="date_from" value="' + (f.date_from || '') + '"><span>～</span><input type="date" data-ank="date_to" value="' + (f.date_to || '') + '">';
+                } else if (d.b) {
+                    d.b.forEach(function(o) { h += '<button type="button" class="an-chip' + (f[d.k] === o[0] ? ' on' : '') + '" data-anb="' + d.k + '" data-v="' + o[0] + '">' + o[1] + '</button>'; });
+                } else {
+                    var opts = d.o === 'symbols' ? (m.symbols || []).map(function(s) { return [s, s]; }) :
+                               d.o === 'hours' ? Array.apply(null, Array(24)).map(function(_, i) { return [i, String(i)]; }) : d.o;
+                    var cur = f[d.k] || [];
+                    opts.forEach(function(o) { h += '<button type="button" class="an-chip' + (cur.indexOf(o[0]) >= 0 ? ' on' : '') + '" data-anl="' + d.k + '" data-v=\'' + JSON.stringify(o[0]) + '\'>' + escapeHtml(o[1]) + '</button>'; });
+                }
+                h += '</div>';
+            });
+            var box = document.getElementById('anFilters');
+            box.innerHTML = h;
+            box.querySelectorAll('[data-anl]').forEach(function(b) {
+                b.addEventListener('click', function() {
+                    var k = this.getAttribute('data-anl'), v = JSON.parse(this.getAttribute('data-v'));
+                    var arr = (anState.f[k] || []).slice(), i = arr.indexOf(v);
+                    if (i >= 0) arr.splice(i, 1); else arr.push(v);
+                    if (arr.length) anState.f[k] = arr; else delete anState.f[k];
+                    this.classList.toggle('on', i < 0);
+                    anQueryLater();
+                });
+            });
+            box.querySelectorAll('[data-anb]').forEach(function(b) {
+                b.addEventListener('click', function() {
+                    var k = this.getAttribute('data-anb'), v = this.getAttribute('data-v') === 'true';
+                    if (anState.f[k] === v) delete anState.f[k]; else anState.f[k] = v;
+                    box.querySelectorAll('[data-anb="' + k + '"]').forEach(function(x) { x.classList.toggle('on', anState.f[k] === (x.getAttribute('data-v') === 'true')); });
+                    anQueryLater();
+                });
+            });
+            box.querySelectorAll('[data-ank]').forEach(function(inp) {
+                inp.addEventListener('change', function() {
+                    var k = this.getAttribute('data-ank'), v = this.value;
+                    if (v === '') delete anState.f[k]; else anState.f[k] = this.type === 'number' ? +v : v;
+                    anQueryLater();
+                });
+            });
+        }
+        function anSummaryText() {
+            var f = anState.f, parts = [];
+            AN_DEFS.forEach(function(d) {
+                if (d.sec) return;
+                if (d.range) {
+                    var lo = f[d.k + '_min'], hi = f[d.k + '_max'];
+                    if (lo != null || hi != null) parts.push(d.l.replace(/（.*）/, '') + ' ' + (lo != null ? lo : '') + '～' + (hi != null ? hi : ''));
+                } else if (d.date) {
+                    if (f.date_from || f.date_to) parts.push((f.date_from || '') + '～' + (f.date_to || ''));
+                } else if (d.b) {
+                    if (f[d.k] != null) parts.push(d.l + '：' + d.b.filter(function(o) { return o[0] === f[d.k]; })[0][1]);
+                } else if (f[d.k] && f[d.k].length) {
+                    var opts = Array.isArray(d.o) ? d.o : null;
+                    parts.push((d.k === 'hour' ? '幾點：' : d.k === 'weekday' ? '星期' : d.k === 'symbol' ? '' : (['dir', 'sess', 'tf', 'strategy'].indexOf(d.k) >= 0 ? '' : d.l + '：')) +
+                               f[d.k].map(function(v) { var o = opts && opts.filter(function(x) { return x[0] === v; })[0]; return o ? o[1] : v; }).join('、'));
+                }
+            });
+            document.getElementById('anFSum').textContent = parts.length ? parts.join('｜') : '全部';
+        }
+        function anQueryLater() { clearTimeout(anState.timer); anState.timer = setTimeout(anQuery, 250); }
+        function anQuery() {
+            anSummaryText();
+            var res = document.getElementById('anResult');
+            fetch('/api/analysis/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters: anState.f, group_by: anState.group }) })
+                .then(function(r) { return r.json(); }).then(function(j) {
+                    if (!j.ok) { res.innerHTML = '<div class="empty">' + escapeHtml(j.error || '算不出來') + '</div>'; return; }
+                    anState.last = j;
+                    anRender(j);
+                }).catch(function() { res.innerHTML = '<div class="empty">載入失敗</div>'; });
+        }
+        function anSign(v, d) { return v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(d == null ? 1 : d); }
+        function anRender(j) {
+            var s = j.summary, b = j.baseline, res = document.getElementById('anResult');
+            if (!s.n) { res.innerHTML = '<div class="empty">沒有符合條件的單子，放寬一點條件試試</div>'; return; }
+            var dwr = (s.win_rate != null && b.win_rate != null) ? s.win_rate - b.win_rate : null;
+            var kp = function(l, v, d, cls) { return '<div class="an-kpi"><div class="l">' + l + '</div><div class="v ' + (cls || '') + '">' + v + '</div><div class="d">' + (d || '') + '</div></div>'; };
+            var h = '<div class="an-kpis">' +
+                kp('筆數', s.n, '全部 ' + b.n + ' 筆') +
+                kp('勝率', s.win_rate.toFixed(1) + '%', dwr == null ? '' : '比全部 ' + anSign(dwr) + '%', s.win_rate >= 50 ? 'pos-text' : 'neg-text') +
+                kp('總 R', anSign(s.total_r), '全部 ' + anSign(b.total_r), s.total_r >= 0 ? 'pos-text' : 'neg-text') +
+                kp('平均每筆', anSign(s.avg_r, 2) + 'R', '全部 ' + anSign(b.avg_r, 2) + 'R') +
+                kp('最大回撤', '-' + s.max_dd.toFixed(1) + 'R', '從最高點最多掉幾 R', 'neg-text') +
+                kp('最長連贏／連輸', s.win_max + '／' + s.loss_max, '筆') +
+                kp('做多', s.long.n ? s.long.win_rate.toFixed(0) + '%' : '—', s.long.n + ' 筆　' + anSign(s.long.r) + 'R') +
+                kp('做空', s.short.n ? s.short.win_rate.toFixed(0) + '%' : '—', s.short.n + ' 筆　' + anSign(s.short.r) + 'R') +
+                '</div>';
+            if (s.n < 20) h += '<div class="an-warn">⚠ 只有 ' + s.n + ' 筆，樣本太少，先不要當真</div>';
+            h += '<svg id="anCurve" role="img" aria-label="累積 R 曲線"></svg>';
+            if (j.groups && j.groups.length) {
+                h += '<div class="sub-h" style="margin-top:14px">分組：' + escapeHtml((AN_GROUPS.filter(function(g) { return g[0] === j.group; })[0] || ['', ''])[1]) + '</div>' +
+                     '<div class="st-scroll"><table class="st-table"><thead><tr><th></th><th>筆數</th><th>勝率</th><th></th><th>總R</th><th>平均</th></tr></thead><tbody>' +
+                     j.groups.map(function(g) {
+                         return '<tr><td class="lab">' + escapeHtml(g.label) + '</td><td class="mono">' + g.n + '</td><td><span class="wr ' + (g.win_rate >= 50 ? 'pos' : 'neg') + '">' + g.win_rate.toFixed(0) + '%</span>' + (g.n < 20 ? '<span class="nsub">少</span>' : '') + '</td>' +
+                                '<td class="bar-cell"><div class="minibar"><i style="width:' + Math.min(100, g.win_rate) + '%"></i></div></td><td><span class="wr ' + (g.total_r >= 0 ? 'pos' : 'neg') + '">' + anSign(g.total_r) + 'R</span></td><td class="mono">' + anSign(g.avg_r, 2) + '</td></tr>';
+                     }).join('') + '</tbody></table></div>';
+            }
+            var tr = (j.trades || []).slice(0, 150);
+            h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>燈</th><th>數據</th><th>結果</th></tr></thead><tbody>' +
+                tr.map(function(t) {
+                    var dataW = t.data_rel ? ({ support: '支持', oppose: '反向', none: '無', na: '?' }[t.data_rel] + (t.data_strength === 'strong' ? '強' : '')) : '—';
+                    return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : '') + '</td>' +
+                           '<td>' + (t.dir === 'long' ? '<span class="pos-text">▲ 多</span>' : '<span class="neg-text">▼ 空</span>') + '</td><td>' + t.tf + '</td><td class="mono">' + (t.score != null ? t.score : '—') + '</td>' +
+                           '<td class="mono">' + (t.lights != null ? t.lights : '—') + '</td><td>' + dataW + '</td><td>' + (t.win ? '<span class="res-chip w">' + anSign(t.r) + 'R</span>' : '<span class="res-chip l">' + anSign(t.r) + 'R</span>') + (t.bias_done ? ' <span title="偏見已完成">⚠</span>' : '') + '</td></tr>';
+                }).join('') + '</tbody></table></div>';
+            res.innerHTML = h;
+            anCurve(s.curve || []);
+            res.querySelectorAll('[data-ant]').forEach(function(r) {
+                r.addEventListener('click', function() { anGoCoin(this.getAttribute('data-ans'), +this.getAttribute('data-ant')); });
+            });
+        }
+        function anCurve(pts) {
+            var svg = document.getElementById('anCurve');
+            if (!svg || pts.length < 2) { if (svg) svg.style.display = 'none'; return; }
+            var W = svg.clientWidth || 800, H = 180, pl = 44, pr = 10, pt = 10, pb = 20;
+            var t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1, lo = 0, hi = 0;
+            pts.forEach(function(p) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); });
+            if (hi === lo) hi = lo + 1;
+            var X = function(t) { return pl + (t - t0) / ((t1 - t0) || 1) * (W - pl - pr); };
+            var Y = function(v) { return pt + (hi - v) / (hi - lo) * (H - pt - pb); };
+            var d = pts.map(function(p, i) { return (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); }).join(' ');
+            var lastV = pts[pts.length - 1][1];
+            svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+            svg.innerHTML = '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" style="stroke:var(--border)"/>' +
+                '<text x="' + (pl - 6) + '" y="' + (Y(hi) + 4) + '" text-anchor="end" style="fill:var(--text-dim);font-size:11px">' + anSign(hi) + 'R</text>' +
+                '<text x="' + (pl - 6) + '" y="' + (Y(lo) + 4) + '" text-anchor="end" style="fill:var(--text-dim);font-size:11px">' + anSign(lo) + 'R</text>' +
+                '<text x="' + (pl - 6) + '" y="' + (Y(0) + 4) + '" text-anchor="end" style="fill:var(--text-dim);font-size:11px">0</text>' +
+                '<path d="' + d + '" fill="none" style="stroke:' + (lastV >= 0 ? 'var(--long)' : 'var(--short)') + '" stroke-width="2"/>' +
+                '<text x="' + pl + '" y="' + (H - 4) + '" style="fill:var(--text-dim);font-size:11px">' + tradeTime(t0) + '</text>' +
+                '<text x="' + (W - pr) + '" y="' + (H - 4) + '" text-anchor="end" style="fill:var(--text-dim);font-size:11px">' + tradeTime(t1) + '　累積 ' + anSign(lastV) + 'R</text>';
+        }
+        // 點明細的一筆：跳到下面「幣種進出場」，用全部時間載入那個幣，並選到那一筆
+        function anGoCoin(sym, id) {
+            var sel = document.getElementById('coinSel');
+            if (![].some.call(sel.options, function(o) { return o.value === sym; })) sel.insertAdjacentHTML('beforeend', '<option value="' + escapeHtml(sym) + '">' + escapeHtml(sym) + '</option>');
+            sel.value = sym;
+            loadCoin(sym, { qs: 'range=all', want: id });
+            document.getElementById('coinBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        function anAsk() {
+            var inp = document.getElementById('anQ'), q = inp.value.trim(), btn = document.getElementById('anAsk');
+            if (!q || btn.disabled) return;
+            var chat = document.getElementById('anChat');
+            chat.insertAdjacentHTML('beforeend', '<div class="an-msg q">' + escapeHtml(q) + '</div><div class="an-msg a" id="anPending">想一下…</div>');
+            inp.value = '';
+            btn.disabled = true;
+            fetch('/api/analysis/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, history: anState.hist.slice(-3) }) })
+                .then(function(r) { return r.json(); }).then(function(j) {
+                    var p = document.getElementById('anPending');
+                    p.removeAttribute('id');
+                    if (!j.ok) { p.className = 'an-msg a err'; p.textContent = j.error || 'AI 暫時沒有回應'; }
+                    else {
+                        p.textContent = j.answer;
+                        anState.hist.push({ q: q, a: j.answer });
+                        if (j.filters) {
+                            anState.f = j.filters;
+                            anState.group = j.group_by || '';
+                            document.getElementById('anGroup').value = anState.group;
+                            anRenderFilters();
+                            anQuery();
+                        }
+                    }
+                    if (j.ai) anAiStatus(j.ai); else btn.disabled = false;
+                }).catch(function() {
+                    var p = document.getElementById('anPending');
+                    if (p) { p.removeAttribute('id'); p.className = 'an-msg a err'; p.textContent = '連不上，稍後再試'; }
+                    btn.disabled = false;
+                });
+        }
+
         // ==================== 統計頁：進階統計 ====================
         function wrHtml(g) {
             if (!g || !g.n) return '<span class="wr na">—</span>';
@@ -1791,6 +2102,11 @@
                 return '<option value="' + escapeHtml(r.symbol) + '">' + escapeHtml(r.symbol) + '（' + r.total + ' 筆）</option>';
             }).join('');
             sel.innerHTML = opts;
+            if (coinState.qs === 'override' && coinState.base) {   // 從績效分析點進來的：保留那個幣，不要被自動更新蓋掉
+                if (![].some.call(sel.options, function(o) { return o.value === coinState.base; })) sel.insertAdjacentHTML('beforeend', '<option value="' + escapeHtml(coinState.base) + '">' + escapeHtml(coinState.base) + '</option>');
+                sel.value = coinState.base;
+                return;
+            }
             if (keep && (perSymbol || []).some(function(r) { return r.symbol === keep; })) sel.value = keep;
             else if (perSymbol && perSymbol.length && !keep) sel.value = perSymbol[0].symbol;
             maybeLoadCoin();
@@ -1802,16 +2118,18 @@
             if (sel.value !== coinState.base || buildQueryString() !== coinState.qs) loadCoin(sel.value);
         }
         document.getElementById('coinSel').addEventListener('change', function() { if (this.value) loadCoin(this.value); });
-        function loadCoin(base) {
+        function loadCoin(base, opt) {
+            opt = opt || {};
+            var qs = opt.qs || buildQueryString();
             coinState.base = base;
-            coinState.qs = buildQueryString();
+            coinState.qs = opt.qs ? 'override' : buildQueryString();
             var box = document.getElementById('coinBox');
             box.innerHTML = '<div class="empty">載入中…</div>';
-            fetch('/api/coin_trades?symbol=' + encodeURIComponent(base) + '&' + buildQueryString()).then(function(r) { return r.json(); }).then(function(j) {
+            fetch('/api/coin_trades?symbol=' + encodeURIComponent(base) + '&' + qs).then(function(r) { return r.json(); }).then(function(j) {
                 if (coinState.base !== base) return;
                 coinState.trades = (j.trades || []);
-                var closed = coinState.trades.filter(function(t) { return t.r != null; });
-                coinState.sel = coinState.trades.length ? coinState.trades[0].id : null;
+                var want = opt.want && coinState.trades.some(function(t) { return t.id === opt.want; }) ? opt.want : null;
+                coinState.sel = want || (coinState.trades.length ? coinState.trades[0].id : null);
                 renderCoin();
             }).catch(function() { box.innerHTML = '<div class="empty">載入失敗</div>'; });
         }
@@ -2213,6 +2531,7 @@
                 for (var j = 0; j < rangeButtons.length; j++) rangeButtons[j].classList.remove('active');
                 this.classList.add('active');
                 currentRange = this.getAttribute('data-range');
+                if (coinState.qs === 'override') coinState.qs = '';
                 var bar = document.getElementById('rangeBar');
                 if (currentRange === 'custom') bar.classList.add('custom-mode');
                 else bar.classList.remove('custom-mode');
@@ -2223,6 +2542,7 @@
         for (var t = 0; t < tfButtons.length; t++) {
             tfButtons[t].addEventListener('click', function() {
                 currentTf = this.getAttribute('data-tf');
+                if (coinState.qs === 'override') coinState.qs = '';
                 if (currentTf !== 'all') listTf = currentTf;
                 for (var u = 0; u < tfButtons.length; u++) {
                     var inList = tfButtons[u].parentNode.id === 'listTfBar';
@@ -2237,6 +2557,7 @@
         for (var sb2 = 0; sb2 < stratButtons.length; sb2++) {
             stratButtons[sb2].addEventListener('click', function() {
                 currentStrat = this.getAttribute('data-strat');
+                if (coinState.qs === 'override') coinState.qs = '';
                 for (var k = 0; k < stratButtons.length; k++) {
                     stratButtons[k].classList.toggle('active', stratButtons[k].getAttribute('data-strat') === currentStrat);
                 }
