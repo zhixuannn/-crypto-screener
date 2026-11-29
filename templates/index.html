@@ -200,7 +200,7 @@
         .res-chip { font-weight: 700; border-radius: 7px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
         .res-chip.w { background: var(--long-soft); color: var(--long); } .res-chip.l { background: var(--short-soft); color: var(--short); } .res-chip.o { background: var(--gold-soft); color: var(--gold); }
 
-        /* ---------- 數據 SOP 分析（照講義）---------- */
+        /* ---------- 數據分析 ---------- */
         .ds-box { margin-bottom: 12px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.6; border: 1px solid var(--border); background: var(--cell); }
         .ds-box .ds-h { font-weight: 800; margin-bottom: 2px; font-size: 13px; }
         .ds-box.sup { border-color: color-mix(in srgb, var(--long) 45%, transparent); background: var(--long-soft); } .ds-box.sup .ds-h { color: var(--long); }
@@ -222,6 +222,8 @@
         .ds-concl.sup { border-color: color-mix(in srgb, var(--long) 45%, transparent); background: var(--long-soft); } .ds-concl.sup .h { color: var(--long); }
         .ds-concl.opp { border-color: color-mix(in srgb, var(--short) 45%, transparent); background: var(--short-soft); } .ds-concl.opp .h { color: var(--short); }
         .ds-concl.none { border-color: color-mix(in srgb, var(--gold) 45%, transparent); background: var(--gold-soft); } .ds-concl.none .h { color: var(--gold); }
+        .ds-vote { display: grid; grid-template-columns: 76px 1fr 36px; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 13px; }
+        .ds-vote .vn { font-weight: 700; } .ds-vote .vw { color: var(--text-dim); } .ds-vote .vp { text-align: right; font-family: 'JetBrains Mono', monospace; }
         .ds-foot { margin-top: 10px; font-size: 12px; color: var(--text-dim); }
         .ds-wrap { margin-top: 16px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); }
         .ds-modal { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -573,7 +575,7 @@
             <div class="section-head"><span class="sh-left">做多／做空</span></div>
             <div class="panel" id="lsBox"><div class="empty">載入中...</div></div>
 
-            <div class="section-head"><span class="sh-left">數據面<span class="count">訊號當下的數據有沒有支持這筆（照數據獵手講義判讀）</span></span></div>
+            <div class="section-head"><span class="sh-left">數據面<span class="count">訊號當下的數據有沒有支持這筆（計分制：強＝總分 ±3 以上）</span></span></div>
             <div class="panel" id="dataRelBox"><div class="empty">載入中...</div></div>
             <div class="two-col st-gap">
                 <div class="panel"><div class="chart-title">紅綠燈 × 數據</div><div id="lightsXBox"></div></div>
@@ -625,7 +627,7 @@
             </div>
             <div class="section-head"><span class="sh-left">主力建倉區<span class="count" id="flowZoneCount"></span></span></div>
             <div class="panel" id="flowZoneBox"><div class="empty">載入中…</div></div>
-            <div class="lk-note">照「數據獵手」Day6：先在這裡找 OI 上升、價格還沒動的幣，點它去查幣看 CVD 有沒有吸收背離（SOP 第二步）。每 5 分鐘更新。</div>
+            <div class="lk-note">先在這裡找 OI 上升、價格還沒動的幣，點它去查幣看完整的數據分析。每 5 分鐘更新。</div>
         </div>
 
         <div id="pageSettings" style="display: none;">
@@ -1025,7 +1027,7 @@
             document.getElementById('pushMinScore').closest('.set-block').classList.toggle('push-dim', !xuan);
         });
 
-        // CoinGlass 盤面（K 線圖＋CVD、持倉、多空比等指標，跟講義用的同一個畫面），用幣安永續合約
+        // CoinGlass 盤面（K 線圖＋CVD、持倉、多空比等指標，），用幣安永續合約
         var CG_1000 = { PEPE: 1, SHIB: 1, BONK: 1, FLOKI: 1, LUNC: 1, XEC: 1, SATS: 1, RATS: 1, CAT: 1, CHEEMS: 1, WHY: 1, X: 1, MOG: 1 };
         function cgUrl(base) {
             var b = String(base).split('/')[0].toUpperCase();
@@ -1111,16 +1113,19 @@
             return s.tv_confirmed ? '<span class="tv-badge" title="TradingView 警報也確認了這個訊號">TV ✓</span>' : '';
         }
 
-        // ---------- 數據 SOP 分析（照「數據獵手」講義）----------
+        // ---------- 數據分析（計分制）----------
         // 數據跟訊號的關係：sup 支持／opp 反方向／none 無偏見／na 無資料
         function dsRel(bias, direction, na) {
             if (na) return 'na';
             if (!bias) return 'none';
             return bias === direction ? 'sup' : 'opp';
         }
+        function dsBiasWord(b, st) {
+            return (b === 'long' ? '數據偏多' : '數據偏空') + (st === 'strong' ? '（強）' : st === 'weak' ? '（弱）' : '');
+        }
         function dsHead(rel, brief) {
-            if (rel === 'sup') return (brief.b === 'long' ? '數據偏多' : '數據偏空') + ' ✓ 跟訊號同方向';
-            if (rel === 'opp') return '✗ ' + (brief.b === 'long' ? '數據偏多' : '數據偏空') + '，跟訊號反方向';
+            if (rel === 'sup') return dsBiasWord(brief.b, brief.st) + ' ✓ 跟訊號同方向';
+            if (rel === 'opp') return '✗ ' + dsBiasWord(brief.b, brief.st) + '，跟訊號反方向';
             if (rel === 'none') return '⚠ 數據無偏見，要注意';
             return '數據無資料';
         }
@@ -1136,13 +1141,13 @@
             var b = s.data_brief;
             if (!b) return '';
             var rel = dsRel(b.b, s.direction, b.na);
-            var word = { sup: '數據 ✓', opp: '數據 ✗', none: '數據 —', na: '數據 ?' }[rel];
+            var word = { sup: '數據 ✓', opp: '數據 ✗', none: '數據 —', na: '數據 ?' }[rel] + (b.st === 'strong' && (rel === 'sup' || rel === 'opp') ? '強' : '');
             return '<button type="button" class="ds-chip ' + rel + '" data-ds="' + s.id + '" title="' + escapeHtml(dsHead(rel, b)) + '">' + word + '</button>';
         }
         // 完整分析（查幣頁、訊號「看完整分析」共用）。direction 有給的話，結論會說跟訊號同不同方向
         function dsFullHtml(a, direction, title) {
-            if (!a) return '<div class="ds-full"><h3>數據 SOP 分析</h3><div class="ds-foot">這筆沒有數據紀錄（新版上線前的訊號）。</div></div>';
-            if (!a.ok) return '<div class="ds-full"><h3>數據 SOP 分析</h3><div class="ds-foot">— ' + escapeHtml(a.error || '無資料') + '</div></div>';
+            if (!a) return '<div class="ds-full"><h3>數據分析</h3><div class="ds-foot">這筆沒有數據紀錄（新版上線前的訊號）。</div></div>';
+            if (!a.ok) return '<div class="ds-full"><h3>數據分析</h3><div class="ds-foot">— ' + escapeHtml(a.error || '無資料') + '</div></div>';
             var t = a.text || {};
             var rel = direction ? dsRel(a.bias, direction, false) : (a.bias === 'long' ? 'sup' : a.bias === 'short' ? 'opp' : 'none');
             var stCls = function(i, st) {
@@ -1153,15 +1158,21 @@
             var steps = (t.steps || []).map(function(st, i) {
                 return '<div class="ds-step"><b class="t">' + escapeHtml(st.t) + '</b><span class="ds-st ' + stCls(i) + '">' + escapeHtml(st.state || '') + '</span><br>' + escapeHtml(st.text || '') + '</div>';
             }).join('');
+            var votes = (a.votes || []).map(function(v) {
+                return '<div class="ds-vote"><span class="vn">' + escapeHtml(v.name) + '</span><span class="vw">' + escapeHtml(v.why || '') + '</span>' +
+                       '<b class="vp ' + (v.pts > 0 ? 'pos-text' : 'neg-text') + '">' + (v.pts > 0 ? '+' : '') + v.pts + '</b></div>';
+            }).join('');
+            if (a.votes) votes = '<div class="ds-step"><b class="t">計分</b><span class="ds-st">總分 ' + ((a.score || 0) > 0 ? '+' : '') + (a.score || 0) + '</span>' +
+                                 (votes || '<br>每一項都沒有明顯方向') + '</div>';
             var concl = escapeHtml(t.conclusion || '');
             if (direction && a.bias) concl += rel === 'sup' ? '（跟訊號同方向 ✓）' : '（跟訊號反方向 ✗）';
             var when = new Date(a.ts || Date.now());
             var hhmm = (when.getMonth() + 1) + '/' + when.getDate() + ' ' + String(when.getHours()).padStart(2, '0') + ':' + String(when.getMinutes()).padStart(2, '0');
-            return '<div class="ds-full"><h3>' + escapeHtml(title || '數據 SOP 分析') + '<small>15 分鐘｜' + hhmm + '</small></h3>' + steps +
+            return '<div class="ds-full"><h3>' + escapeHtml(title || '數據分析') + '<small>15 分鐘｜' + hhmm + '</small></h3>' + steps + (votes || '') +
                    '<div class="ds-concl ' + rel + '"><div class="h">' + concl + '</div>' +
                    (t.caution ? '<b>要注意：</b>' + escapeHtml(t.caution) + '<br>' : '') +
                    (t.flip ? '<b>什麼時候會變：</b>' + escapeHtml(t.flip) : '') + '</div>' +
-                   '<div class="ds-foot">照「數據獵手」講義規則自動判讀，不是投資建議' +
+                   '<div class="ds-foot">固定規則自動判讀，不是投資建議' +
                    (a.funding != null ? '｜資金費率 ' + (a.funding * 100).toFixed(4) + '%' : '') + '</div></div>';
         }
         function openDataSop(id) {
@@ -1530,7 +1541,7 @@
             box.innerHTML = '<table><thead><tr><th>幣種</th><th>訊號數</th><th>勝率</th><th></th><th>總R數</th></tr></thead><tbody>' + rows + '</tbody></table>';
         }
 
-        // ==================== 數據流（視覺篩選器，數據獵手 Day6）====================
+        // ==================== 數據流（視覺篩選器）====================
         var flowState = { win: '4h', oi: 3, px: 1, data: null, timer: null };
         try {
             var fsv = JSON.parse(localStorage.getItem('xuanFlow') || '{}') || {};
@@ -1688,7 +1699,7 @@
             }).join('');
             return '<div class="st-scroll"><table class="st-table"><thead><tr><th>' + escapeHtml(head || '') + '</th><th>勝率</th><th></th><th>總R</th></tr></thead><tbody>' + b + '</tbody></table></div>';
         }
-        // 每一列分做多／做空（講義的情況要分方向看）
+        // 每一列分做多／做空
         function dirTable(rows, head) {
             if (!rows || !rows.length) return NO_DATA;
             var b = rows.map(function(x) {
@@ -2112,7 +2123,7 @@
                         '<button class="lk-btn" id="lkClose">關閉</button>' +
                     '</div>' +
                 '</div>' + openHtml + tiles +
-                '<div class="ds-wrap">' + dsFullHtml(r.data_sop, null, '數據 SOP 分析｜' + r.base) + '</div>' +
+                '<div class="ds-wrap">' + dsFullHtml(r.data_sop, null, '數據分析｜' + r.base) + '</div>' +
                 '<div class="score-pair">' + lkScoreCol('long', r.score_long) + lkScoreCol('short', r.score_short) + '</div>' +
                 '<div class="lk-note">這是「如果現在進場」的試算，不是訊號，也不會被記錄或發通知。' +
                     (r.incomplete ? '　⚠️ 部分資料抓不到，分數可能偏低。' : '') +
