@@ -1040,7 +1040,9 @@ threading.Thread(target=_startup_binance_check, daemon=True).start()
 # 數據流（視覺篩選器）：背景每 5 分鐘更新各幣的 OI／價格變化
 import flow
 threading.Thread(target=flow.loop, daemon=True, name='flow').start()
-threading.Thread(target=database.rebrief_old, daemon=True).start()   # 舊數據紀錄改用計分制
+# 舊數據紀錄改用計分制：等 2 分鐘再跑。開機時 gunicorn 會複製程序，這時如果剛好拿著資料庫的鎖，
+# 網頁那邊的程序會一直卡住（健康檢查逾時、一直重開），所以要等複製完再做
+threading.Thread(target=lambda: (time.sleep(120), database.rebrief_old()), daemon=True).start()
 
 if __name__ == '__main__':
     scan_market()
