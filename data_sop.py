@@ -1,7 +1,7 @@
 """
-數據 SOP 分析：照「數據獵手」講義（Day2～Day5）用 OKX 15 分鐘資料判讀一個幣。
+數據分析：用 OKX 15 分鐘資料判讀一個幣。
 
-順序跟講義一樣：
+看的東西：
   ① OI（先看這個）：近 1 小時有沒有「持續上升」；OI 跟價格一起看是哪一種（Day3 資金注入／退出）
   ② CVD 背離（Day2）：拿最近兩個高點（或低點），比價格跟 CVD 有沒有走反方向
         價格高點更高、CVD 高點更低 → 買方疲乏（偏空）
@@ -10,7 +10,11 @@
         價格低點更高、CVD 低點更低 → 賣單被吸收（偏多）
      合約 CVD 為主，現貨 CVD 同方向是加分（現貨確認）
   ③ 多空人數比（Day4，輔助）：跟價格反著看——價格漲、多空比降＝散戶在空，上漲比較健康
-  結論（Day5 SOP）：OI 持續上升＋合約 CVD「吸收」背離 → 數據偏多／偏空；其他 → 無偏見
+  結論（計分制）：每項數據各自投票加減分，加總決定偏多／偏空（強／弱）
+        合約 CVD 吸收背離 ±2、疲乏背離 ±1；雙吸收 ±1；先疲乏後吸收（假突破）±1；現貨 CVD 背離 ±1；
+        OI 上升＋價格漲／跌 ±1（健康）；OI 下降＋價格漲／跌 ∓1（不健康，反著算）；
+        多空比（反著看）±1；資金費率太極端（反著看）±1
+        總分 ≥ +3 偏多（強）、+1～+2 偏多（弱）、0 無偏見，負分同理
 
 另外記下：資金費率、1H／4H／24H 的 OI 跟價格變化（四象限、主力建倉區），給統計頁用。
 全部是固定規則，不是 AI 臨時判斷，所以每次標準一樣，可以拿來算勝率。
@@ -36,6 +40,8 @@ OI_FALL_1H = -0.3
 PX_FLAT = 0.2               # 價格 1 小時變化在 ±0.2% 內算沒動
 LS_TOL = 0.01               # 多空比變化 1% 內算持平
 ZONE_OI, ZONE_PX = 3.0, 1.0 # 主力建倉區預設：OI 漲 ≥3%、價格變化在 ±1% 內
+FUND_HOT = 0.0005           # 資金費率超過 ±0.05% 算太極端
+STRONG = 3                  # 總分絕對值 ≥ 3 算強
 
 _session = requests.Session()
 _rl_lock = threading.Lock()
@@ -93,7 +99,7 @@ def fetch(base: str) -> dict:
         ls = _get('/api/v5/rubik/stat/contracts/long-short-account-ratio-contract', {'instId': inst, 'period': '15m', 'limit': str(BARS + 1)}, True)
         out['ls'] = {int(r[0]): _f(r[1]) for r in ls if int(r[0]) < cut}
     except Exception as e:
-        logger.info(f'[數據SOP] {base} 多空比抓不到: {e}')
+        logger.info(f'[數據分析] {base} 多空比抓不到: {e}')
         out['ls'] = {}
 
     try:   # 現貨主動買賣量只有 5 分鐘，三根併成一根 15 分鐘
@@ -105,7 +111,7 @@ def fetch(base: str) -> dict:
                 agg[t] = agg.get(t, 0.0) + (_f(r[2]) or 0) - (_f(r[1]) or 0)
         out['spot'] = agg
     except Exception as e:
-        logger.info(f'[數據SOP] {base} 現貨 CVD 抓不到: {e}')
+        logger.info(f'[數據分析] {base} 現貨 CVD 抓不到: {e}')
         out['spot'] = {}
 
     try:
@@ -153,8 +159,30 @@ DIV_INFO = {
 }
 
 
+def _pair_key(kind, px, cvd, rng, a, b):
+    """兩個高點（或低點）之間是哪一種背離，沒有就回傳 None。"""
+    if b - a < 3:
+        return None
+    dp = (px[b] - px[a]) / px[a] * 100
+    dc = (cvd[b] - cvd[a]) / rng
+    if abs(dp) < 0.03 or abs(dc) < 0.03:     # 差太少算一樣，不算背離
+        return None
+    if kind == 'high':
+        if dp > 0 and dc < 0:
+            return 'buy_exhaust'
+        if dp < 0 and dc > 0:
+            return 'buy_absorb'
+    else:
+        if dp < 0 and dc > 0:
+            return 'sell_exhaust'
+        if dp > 0 and dc < 0:
+            return 'sell_absorb'
+    return None
+
+
 def divergence(highs, lows, cvd):
-    """最近兩個高點、兩個低點，比價格跟 CVD。回傳最近發生的那個背離，或 None。"""
+    """最近兩個高點、兩個低點，比價格跟 CVD。回傳最近發生的那個背離，或 None。
+    prev_key＝再前一組高點（或低點）的背離種類，用來認「雙吸收」和「先疲乏、後吸收」。"""
     if len(cvd) < 10:
         return None
     rng = (max(cvd) - min(cvd)) or 1.0
@@ -164,26 +192,11 @@ def divergence(highs, lows, cvd):
         if len(pv) < 2:
             continue
         a, b = pv[-2], pv[-1]
-        if b - a < 3:
-            continue
-        dp = (px[b] - px[a]) / px[a] * 100
-        dc = (cvd[b] - cvd[a]) / rng
-        if abs(dp) < 0.03 or abs(dc) < 0.03:     # 差太少算一樣，不算背離
-            continue
-        key = None
-        if kind == 'high':
-            if dp > 0 and dc < 0:
-                key = 'buy_exhaust'
-            elif dp < 0 and dc > 0:
-                key = 'buy_absorb'
-        else:
-            if dp < 0 and dc > 0:
-                key = 'sell_exhaust'
-            elif dp > 0 and dc < 0:
-                key = 'sell_absorb'
+        key = _pair_key(kind, px, cvd, rng, a, b)
         if key:
+            prev = _pair_key(kind, px, cvd, rng, pv[-3], a) if len(pv) >= 3 else None
             found.append({'key': key, 'name': DIV_INFO[key][0], 'dir': DIV_INFO[key][1], 'how': DIV_INFO[key][2],
-                          'at': b, 'px_a': px[a], 'px_b': px[b], 'kind': kind})
+                          'at': b, 'px_a': px[a], 'px_b': px[b], 'kind': kind, 'prev_key': prev})
     if not found:
         return None
     return max(found, key=lambda d: d['at'])
@@ -195,7 +208,7 @@ def analyze(base: str, raw: dict = None) -> dict:
         raw = raw or fetch(base)
     except Exception as e:
         msg = str(e)
-        logger.info(f'[數據SOP] {base} 抓不到: {msg}')
+        logger.info(f'[數據分析] {base} 抓不到: {msg}')
         if '51001' in msg or 'exist' in msg.lower():
             return {'ok': False, 'error': f'{base} 目前沒有合約數據'}
         return {'ok': False, 'error': '數據暫時抓不到'}
@@ -251,7 +264,7 @@ def analyze(base: str, raw: dict = None) -> dict:
     if ls_now is not None and ls_1h:
         d = (ls_now - ls_1h) / ls_1h
         ls_trend = 'up' if d > LS_TOL else 'down' if d < -LS_TOL else 'flat'
-    ls_read = None      # 照講義反著看：對哪一邊有利
+    ls_read = None      # 反著看：對哪一邊有利
     if ls_trend and px_dir:
         if px_dir == 'up' and ls_trend == 'down':
             ls_read = ('long', '價格漲、多空比降 → 散戶邊漲邊空，上漲比較健康')
@@ -268,11 +281,6 @@ def analyze(base: str, raw: dict = None) -> dict:
     if ls_read is None and ls_now is not None:
         ls_read = (None, '多空比變化不大')
 
-    # 結論（Day5 SOP）
-    bias = None
-    if oi_state == 'rising' and div_c and div_c['key'] in ('buy_absorb', 'sell_absorb'):
-        bias = div_c['dir']
-    spot_confirm = bool(bias and div_s and div_s['dir'] == bias)
     div_but_oi_down = bool(div_c and oi_state == 'falling')
 
     def quad(o, p):
@@ -291,13 +299,66 @@ def analyze(base: str, raw: dict = None) -> dict:
         'ls': {'now': ls_now, 'before_1h': ls_1h, 'trend': ls_trend, 'favors': ls_read[0] if ls_read else None,
                'read': ls_read[1] if ls_read else None},
         'funding': raw.get('funding'),
-        'bias': bias, 'spot_confirm': spot_confirm, 'div_but_oi_down': div_but_oi_down,
+        'div_but_oi_down': div_but_oi_down,
         'quadrant': {'1h': quad(oi1, px1), '4h': quad(oi4, px4), '24h': quad(oi24, px24)},
         'zone': {k: (o is not None and p is not None and o >= ZONE_OI and abs(p) <= ZONE_PX)
                  for k, o, p in (('1h', oi1, px1), ('4h', oi4, px4), ('24h', oi24, px24))},
     }
+    res.update(score_votes(res))
     res['text'] = explain(res)
     return res
+
+
+def score_votes(a: dict) -> dict:
+    """計分制：每項數據投票，加總決定偏見。只用分析結果裡的欄位，所以舊紀錄也能重算。"""
+    votes = []
+
+    def vote(key, name, pts, why):
+        if pts:
+            votes.append({'k': key, 'name': name, 'pts': pts, 'why': why})
+    sign = lambda d: 1 if d == 'long' else -1 if d == 'short' else 0
+    cv = a.get('cvd') or {}
+    c = cv.get('contract')
+    if c:
+        vote('cvd', '合約 CVD', sign(c['dir']) * (2 if 'absorb' in c['key'] else 1), f"「{c['name']}」")
+        pk = c.get('prev_key')
+        if 'absorb' in c['key'] and pk:
+            if pk == c['key']:
+                vote('double', '雙吸收', sign(c['dir']), '連續兩次同方向吸收，大戶急著' + ('拉盤' if c['dir'] == 'long' else '砸盤'))
+            elif 'exhaust' in pk and DIV_INFO[pk][1] == c['dir']:
+                vote('fakeout', '假突破後吸收', sign(c['dir']), '先' + DIV_INFO[pk][0] + '、再被吸收，準備反轉')
+    sp = cv.get('spot')
+    if sp:
+        vote('spot', '現貨 CVD', sign(sp['dir']), f"「{sp['name']}」")
+    oi = a.get('oi') or {}
+    pdir = (a.get('price_chg') or {}).get('dir_1h')
+    if oi.get('state') == 'rising' and pdir in ('up', 'down'):
+        vote('oi', 'OI', 1 if pdir == 'up' else -1, '有新資金進場，價格在' + ('漲' if pdir == 'up' else '跌'))
+    elif oi.get('state') == 'falling' and pdir in ('up', 'down'):
+        vote('oi', 'OI', -1 if pdir == 'up' else 1,
+             '價格漲但 OI 降，上漲不健康（空單在平倉）' if pdir == 'up' else '價格跌但 OI 降，下跌不健康（多單在平倉）')
+    ls = a.get('ls') or {}
+    if ls.get('favors'):
+        vote('ls', '多空比', sign(ls['favors']), (ls.get('read') or '').split('→')[-1].strip())
+    fr = a.get('funding')
+    if fr is not None and abs(fr) >= FUND_HOT:
+        vote('fund', '資金費率', -1 if fr > 0 else 1,
+             f"{fr * 100:+.4f}% " + ('太高，做多太擁擠' if fr > 0 else '很負，做空太擁擠'))
+    score = sum(v['pts'] for v in votes)
+    bias = 'long' if score > 0 else 'short' if score < 0 else None
+    strength = None if not bias else ('strong' if abs(score) >= STRONG else 'weak')
+    return {'votes': votes, 'score': score, 'bias': bias, 'strength': strength,
+            'spot_confirm': bool(bias and sp and sign(sp['dir']) == sign(bias))}
+
+
+def rescore(a: dict) -> dict:
+    """把舊規則存下來的分析改用計分制重算（結論文字一起更新）。"""
+    if not a or not a.get('ok') or 'votes' in a:
+        return a
+    a = dict(a)
+    a.update(score_votes(a))
+    a['text'] = explain(a)
+    return a
 
 
 # ---------------------------------------------------------------- 白話說明
@@ -312,13 +373,13 @@ def _fmt_px(v):
 
 
 def explain(a: dict) -> dict:
-    """產生白話說明：steps（三步）、conclusion、caution、flip。"""
+    """產生白話說明：steps（三項）、conclusion、caution、flip。"""
     oi, cv, ls, pc = a['oi'], a['cvd'], a['ls'], a['price_chg']
     state_word = {'rising': '持續上升 ✓', 'falling': '下降', 'flat': '沒什麼變化', 'na': '無資料'}[oi['state']]
     s1 = (f"近 1 小時 {_fmt(oi['chg_1h'])}、4 小時 {_fmt(oi['chg_4h'])}、24 小時 {_fmt(oi['chg_24h'])}；"
           f"同時價格 1 小時 {_fmt(pc['1h'])}。{oi['mode'] or ''}。")
     if oi['state'] == 'falling':
-        s1 += '照 SOP，OI 在降的時候不參與。'
+        s1 += '資金在退場，數據的參考價值比較低。'
 
     def div_line(d, label):
         if d is None:
@@ -337,42 +398,39 @@ def explain(a: dict) -> dict:
             s3 += '，做空帳戶明顯比較多'
         s3 += '。' + (ls['read'] or '')
 
-    b = a['bias']
+    b, votes, sc = a.get('bias'), a.get('votes') or [], a.get('score') or 0
+    parts = '、'.join(f"{v['name']} {v['pts']:+d}" for v in votes)
     if b:
-        head = '數據偏多' if b == 'long' else '數據偏空'
-        conclusion = f"{head}：OI 持續上升，合約 CVD 出現「{cv['contract']['name']}」" + ('，現貨也同方向（現貨確認）' if a['spot_confirm'] else '')
-        d = cv['contract']
-        level = _fmt_px(d['px_b'])
-        caution = (f"守住 {level} 這個{'低' if b == 'long' else '高'}點；"
-                   f"{'跌破' if b == 'long' else '站上'}代表吸收失敗。")
-        if ls.get('favors') and ls['favors'] != b:
-            caution += '多空比顯示散戶也擠在同一邊，要小心。'
-        flip = 'OI 開始下降，或 CVD 出現反方向的吸收背離，偏見就失效。'
+        head = ('數據偏多' if b == 'long' else '數據偏空') + ('（強）' if a.get('strength') == 'strong' else '（弱）')
+        conclusion = f"{head}：總分 {sc:+d}（{parts}）"
     else:
         head = '數據無偏見'
-        if oi['state'] == 'falling':
-            conclusion = '數據無偏見：OI 在下降，照 SOP 先不參與' + ('（CVD 雖然有背離，但沒有新資金，常常是假的）' if a['div_but_oi_down'] else '')
-            flip = '等 OI 開始持續上升，再看 CVD 有沒有吸收背離。'
-        elif oi['state'] == 'rising':
-            conclusion = '數據無偏見：OI 有在加，但合約 CVD 還沒出現 SOP 要的吸收背離'
-            flip = '偏多要等：回測低點時合約 CVD 破低、價格沒破低（賣單被吸收）；偏空反過來。'
-        else:
-            conclusion = '數據無偏見：OI 沒有持續上升，照 SOP 先不參與'
-            flip = '等 OI 開始持續上升，再看 CVD 有沒有吸收背離。'
-        caution = ls['read'] if ls.get('favors') else ''
+        conclusion = ('數據無偏見：多空兩邊打平（' + parts + '）') if votes else '數據無偏見：每一項數據都沒有明顯方向'
+    notes = []
+    if b:
+        against = [v['name'] for v in votes if (v['pts'] > 0) != (b == 'long')]
+        if against:
+            notes.append('、'.join(against) + ' 跟結論相反。')
+        d = cv.get('contract')
+        if d and d['dir'] == b:
+            notes.append(f"守住 {_fmt_px(d['px_b'])} 這個{'低' if b == 'long' else '高'}點；{'跌破' if b == 'long' else '站上'}代表背離失效。")
+    if oi['state'] == 'falling':
+        notes.append('OI 在下降（資金在退場），' + ('偏見比較不可靠。' if b else '先觀望比較好。')
+                     + ('CVD 雖然有背離，但沒有新資金撐，常常是假的。' if a.get('div_but_oi_down') else ''))
     if a.get('funding') is not None:
         fr = a['funding'] * 100
-        if fr <= -0.01:
-            caution = (caution + ' ' if caution else '') + f'資金費率 {fr:+.4f}% 偏負，做空的人在付錢，有軋空的燃料。'
-        elif fr >= 0.05:
-            caution = (caution + ' ' if caution else '') + f'資金費率 {fr:+.4f}% 偏高，做多太擁擠。'
+        if -0.05 < fr <= -0.01:
+            notes.append(f'資金費率 {fr:+.4f}% 偏負，做空的人在付錢，有軋空的燃料。')
+    caution = ' '.join(notes)
+    flip = ('出現反方向的 CVD 背離，或 OI 開始下降，偏見就會變弱或翻轉。' if b
+            else '等 CVD 出現背離，或 OI 帶著價格動起來，就會有方向。')
 
     short = [
         f"OI 近 1 小時 {_fmt(oi['chg_1h'])}，{state_word.replace(' ✓', '')}",
         ('合約 CVD「' + cv['contract']['name'] + '」') if cv['contract'] else 'CVD 沒有明顯背離',
         ('多空比 ' + f"{ls['now']:.2f}" + ('，' + ls['read'].split('→')[-1].strip() if ls.get('read') and '→' in ls['read'] else '')) if ls['now'] is not None else '多空比無資料',
     ]
-    return {'head': head, 'steps': [{'t': '① OI（先看這個）', 'state': state_word, 'text': s1},
+    return {'head': head, 'steps': [{'t': '① OI', 'state': state_word, 'text': s1},
                                     {'t': '② CVD 背離', 'state': (cv['contract']['name'] if cv['contract'] else '沒有明顯背離'), 'text': s2},
                                     {'t': '③ 多空比（輔助）', 'state': ({'long': '對多單有利', 'short': '對空單有利'}.get(ls.get('favors')) or '中性'), 'text': s3}],
             'conclusion': conclusion, 'caution': caution, 'flip': flip, 'short': short}
