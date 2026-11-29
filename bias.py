@@ -42,16 +42,18 @@ def tw_hour(ts_ms: int) -> int:
 def day_session(hour: int):
     """
     日內時段 (台灣時間)：
-      A段 8-12、M段 12-16、D段 16-24、其餘 0-8 = 'N' (不給分)
+      A段 8-12、M段 12-16、D段 16-20、X段 20-24、其餘 0-8 = 'N' (半夜)
     回傳 (代號, 中文)。
     """
     if 8 <= hour < 12:
         return 'A', 'A段'
     if 12 <= hour < 16:
         return 'M', 'M段'
-    if 16 <= hour < 24:
+    if 16 <= hour < 20:
         return 'D', 'D段'
-    return 'N', '夜間'
+    if 20 <= hour < 24:
+        return 'X', 'X段'
+    return 'N', '半夜'
 
 
 def hour_in_4h(hour: int) -> int:
