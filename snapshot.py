@@ -109,6 +109,11 @@ def _capture_entry(signal_id: int, symbol: str, tf: str, candle_time: int):
         database.set_lights(signal_id, compute_lights(symbol, candle_time + step0))
     except Exception as e:
         logger.warning(f'[紅綠燈] {symbol} 紀錄失敗: {e}')
+    try:   # 數據 SOP 分析（照講義，OKX 15 分鐘）
+        import data_sop
+        database.set_data_sop(signal_id, data_sop.analyze(symbol.split('/')[0]))
+    except Exception as e:
+        logger.warning(f'[數據SOP] {symbol} 紀錄失敗: {e}')
     snap = {'tf': tf, 'taken_at': int(time.time() * 1000)}
     step = TF_MS.get(tf, 300_000)
     try:
