@@ -47,8 +47,8 @@ def flow(base: str) -> dict:
         msg = str(e)
         logger.info(f'[OKX] {inst} 抓不到: {msg}')
         if '51001' in msg or '不存在' in msg or 'exist' in msg.lower():
-            return {'ok': False, 'error': f'OKX 沒有 {base} 的永續合約'}
-        return {'ok': False, 'error': 'OKX 數據暫時抓不到'}
+            return {'ok': False, 'error': f'{base} 目前沒有合約數據'}
+        return {'ok': False, 'error': '數據暫時抓不到'}
 
     # OKX 回傳是新到舊，轉成舊到新
     ls = sorted(([int(t), float(v)] for t, v in ls), key=lambda x: x[0])
