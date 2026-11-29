@@ -233,6 +233,19 @@ def check_open_signal(row: dict):
         sl = row['sl_price']
         tp = row['tp_price']
 
+        # 進場後最大有利／不利幅度（以 R 計，1R＝進場到止損的距離），只算訊號之後的 K 棒
+        try:
+            risk = abs(row['entry_price'] - sl)
+            if risk > 0 and candles[-1][0] >= row['candle_time'] + snapshot.TF_MS.get(tf, 300_000):
+                fav = (last_high - row['entry_price']) if direction == 'long' else (row['entry_price'] - last_low)
+                adv = (row['entry_price'] - last_low) if direction == 'long' else (last_high - row['entry_price'])
+                mfe = max(row.get('mfe_r') or 0.0, round(fav / risk, 3))
+                mae = max(row.get('mae_r') or 0.0, round(min(adv / risk, 1.0), 3))
+                if mfe != (row.get('mfe_r') or 0.0) or mae != (row.get('mae_r') or 0.0):
+                    database.update_excursion(row['id'], mfe, mae)
+        except Exception as e:
+            logger.debug(f'[最大幅度] {symbol} 更新失敗: {e}')
+
         hit_sl = hit_tp = False
         if direction == 'long':
             if last_low <= sl:
@@ -481,6 +494,10 @@ def _prepare_signals(signals, now_ms):
             s['lights'] = json.loads(s['lights']) if s.get('lights') else None
         except Exception:
             s['lights'] = None
+        try:
+            s['data_brief'] = json.loads(s['data_brief']) if s.get('data_brief') else None
+        except Exception:
+            s['data_brief'] = None
     return signals
 
 
@@ -779,6 +796,77 @@ def api_signal_snapshot(signal_id):
     return jsonify({'ok': True, 'signal': {k: row.get(k) for k in keep}, 'snapshot': snap})
 
 
+@app.route('/api/signal/<int:signal_id>/data_sop')
+def api_signal_data_sop(signal_id):
+    """這筆訊號當下的完整數據 SOP 分析。"""
+    row = database.get_signal(signal_id)
+    if not row:
+        return jsonify({'ok': False, 'error': 'not found'}), 404
+    try:
+        a = json.loads(row.get('data_sop') or 'null')
+    except Exception:
+        a = None
+    return jsonify({'ok': True, 'direction': row.get('direction'), 'analysis': a})
+
+
+@app.route('/api/coin_trades')
+def api_coin_trades():
+    """統計頁「幣種進出場」：某個幣的每一筆（跟著策略／週期／時間範圍切換）。"""
+    base = re.sub(r'[^A-Z0-9]', '', (request.args.get('symbol') or '').upper())
+    if not base:
+        return jsonify({'ok': False, 'error': '缺少幣種'}), 400
+    start_ms, end_ms = resolve_time_range(request.args)
+    tf = request.args.get('tf')
+    tf = tf if tf in SCAN_TIMEFRAMES else None
+    strat = 'liq' if request.args.get('strat') == 'liq' else 'xuan'
+    return jsonify({'ok': True, 'base': base, 'trades': database.get_symbol_trades(base, strat, tf, start_ms, end_ms)})
+
+
+_candle_cache = {}
+
+
+@app.route('/api/candles')
+def api_candles():
+    """畫「幣種進出場」K 線圖用：?symbol=SOL&tf=5m&start=毫秒&end=毫秒（最多 400 根）。"""
+    base = re.sub(r'[^A-Z0-9]', '', (request.args.get('symbol') or '').upper())
+    tf = request.args.get('tf') if request.args.get('tf') in ('5m', '15m', '1h') else '5m'
+    try:
+        start = int(request.args.get('start'))
+        end = int(request.args.get('end'))
+    except (TypeError, ValueError):
+        return jsonify({'ok': False, 'error': '時間錯誤'}), 400
+    step = snapshot.TF_MS.get(tf, 300_000)
+    start = start // step * step
+    end = min(end, int(time.time() * 1000))
+    if end <= start:
+        return jsonify({'ok': False, 'error': '時間錯誤'}), 400
+    if (end - start) // step > 400:
+        start = end - 400 * step
+    key = (base, tf, start, end // 60_000)
+    hit = _candle_cache.get(key)
+    if hit and time.time() - hit[0] < 120:
+        return jsonify(hit[1])
+    try:
+        ex = exchange_client.get_exchange()
+        raw = ex.fetch_ohlcv(f'{base}/USDT:USDT', timeframe=tf, since=start, limit=min(1000, (end - start) // step + 2)) or []
+        candles = [[int(c[0]), c[1], c[2], c[3], c[4]] for c in raw if start <= c[0] <= end]
+    except Exception as e:
+        logger.warning(f'[幣種進出場] {base} K 線抓不到: {e}')
+        return jsonify({'ok': False, 'error': 'K 線暫時抓不到'}), 502
+    res = {'ok': True, 'tf': tf, 'candles': candles}
+    if len(_candle_cache) > 100:
+        _candle_cache.clear()
+    _candle_cache[key] = (time.time(), res)
+    return jsonify(res)
+
+
+@app.route('/api/flow')
+def api_flow():
+    """數據流（視覺篩選器）：每個掃描幣種 1H／4H／24H 的 OI 變化跟價格變化。"""
+    import flow
+    return jsonify(flow.get())
+
+
 @app.route('/chart/<path:symbol>')
 def chart(symbol):
     tv_symbol = database.symbol_to_tradingview(symbol)
@@ -947,6 +1035,10 @@ _scheduler = start_scheduler()
 import journal
 journal.init_app(app, _scheduler)
 threading.Thread(target=_startup_binance_check, daemon=True).start()
+
+# 數據流（視覺篩選器）：背景每 5 分鐘更新各幣的 OI／價格變化
+import flow
+threading.Thread(target=flow.loop, daemon=True, name='flow').start()
 
 if __name__ == '__main__':
     scan_market()
