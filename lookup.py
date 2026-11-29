@@ -114,9 +114,18 @@ def lookup(raw_symbol: str) -> dict:
             return okx_data.flow(base)
         except Exception as e:
             logger.warning(f'[查幣] {base} OKX 失敗: {e}')
-            return {'ok': False, 'error': 'OKX 數據暫時抓不到'}
+            return {'ok': False, 'error': '數據暫時抓不到'}
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    def job_sop():      # 數據 SOP 分析（照講義，OKX 15 分鐘）
+        try:
+            import data_sop
+            return data_sop.analyze(base)
+        except Exception as e:
+            logger.warning(f'[查幣] {base} 數據SOP 失敗: {e}')
+            return {'ok': False, 'error': '數據分析暫時抓不到'}
+
+    with ThreadPoolExecutor(max_workers=7) as pool:
+        f_sop = pool.submit(job_sop)
         f_market = pool.submit(job_market)
         f_okx = pool.submit(job_okx)
         f_ticker = pool.submit(job_ticker)
@@ -129,6 +138,7 @@ def lookup(raw_symbol: str) -> dict:
         c6h = f_6h.result()
         market = f_market.result() or {}
         okx = f_okx.result()
+        sop = f_sop.result()
 
     now_ms = int(time.time() * 1000)
     candles = inputs['candles']
@@ -170,7 +180,8 @@ def lookup(raw_symbol: str) -> dict:
         'structure': {'15m': _struct_view(candles.get('15m')), '5m': _struct_view(candles.get('5m'))},
         'session': {'code': sess_code, 'label': sess_label, 'hour_in_4h': h4,
                     'good_4h': h4 == 3, 'tw_hour': hour},
-        'pending': {'long': note_of(score_long, 'bias_pending'), 'short': note_of(score_short, 'bias_pending')},
+        'pending': {'long': xuan_scoring.bias_progress(candles, 'long', now_ms)[1],
+                    'short': xuan_scoring.bias_progress(candles, 'short', now_ms)[1]},
         'sweep': {'long': note_of(score_long, 'liq_4h'), 'short': note_of(score_short, 'liq_4h')},
         'score_long': score_long,
         'score_short': score_short,
@@ -179,6 +190,7 @@ def lookup(raw_symbol: str) -> dict:
         'fib': fib,
         'market': {'funding_rate': market.get('funding_rate'), 'open_interest': market.get('open_interest')},
         'okx': okx,
+        'data_sop': sop,
         'incomplete': inputs['incomplete'],
         'cached': False,
         'ts': now_ms,
