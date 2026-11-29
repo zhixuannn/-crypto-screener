@@ -8,6 +8,10 @@ import json
 import threading
 
 import cloud_backup
+import data_sop
+import logging
+
+logger = logging.getLogger(__name__)
 
 DB_PATH = os.environ.get('DATABASE_PATH', 'signals.db')
 _lock = threading.Lock()
@@ -56,7 +60,7 @@ def init_db():
             ('source', 'TEXT'),
             ('snapshot', 'TEXT'),   # 盤面紀錄（K 棒＋當下數據，JSON）
             ('lights', 'TEXT'),     # 偏見紅綠燈：訊號當下 15m/30m/1h/4h/1d 的偏見，JSON {"15m": 1 多 / -1 空 / 0 看不出來}
-            ('data_sop', 'TEXT'),   # 數據 SOP 分析（訊號當下，照講義：OI／CVD／多空比／資金費率／象限），完整 JSON
+            ('data_sop', 'TEXT'),   # 數據分析（訊號當下：OI／CVD／多空比／資金費率／象限），完整 JSON
             ('data_brief', 'TEXT'), # 上面那包的精簡版（卡片用）：{"b": 偏見, "h": 標題, "s": [三行], "sc": 現貨確認}
             ('mfe_r', 'REAL'),      # 進場後最多往有利方向走了幾 R
             ('mae_r', 'REAL'),      # 進場後最多往不利方向走了幾 R
@@ -367,11 +371,12 @@ def set_lights(signal_id: int, lights: dict):
 
 
 def set_data_sop(signal_id: int, analysis: dict):
-    """記下這筆訊號當下的數據 SOP 分析（完整＋精簡），並備份到雲端。"""
+    """記下這筆訊號當下的數據分析（完整＋精簡），並備份到雲端。"""
     brief = None
     if analysis and analysis.get('ok'):
         t = analysis.get('text') or {}
-        brief = {'b': analysis.get('bias'), 'h': t.get('head'), 's': t.get('short'), 'sc': analysis.get('spot_confirm')}
+        brief = {'b': analysis.get('bias'), 'st': analysis.get('strength'), 'p': analysis.get('score'),
+                 'h': t.get('head'), 's': t.get('short'), 'sc': analysis.get('spot_confirm')}
     elif analysis:
         brief = {'b': None, 'h': '數據無資料', 's': [analysis.get('error') or '抓不到'], 'na': True}
     with _lock:
@@ -383,6 +388,29 @@ def set_data_sop(signal_id: int, analysis: dict):
         conn.close()
     if full:
         cloud_backup.push('signal', [dict(full)])
+
+
+def rebrief_old():
+    """把舊規則（只看 OI＋吸收背離）存下來的數據分析，改用計分制重算一次（開機跑一次）。"""
+    try:
+        with _lock:
+            conn = get_connection()
+            rows = conn.execute("SELECT id, data_sop FROM signals WHERE data_sop IS NOT NULL "
+                                "AND (data_brief IS NULL OR data_brief NOT LIKE '%\"st\"%')").fetchall()
+            conn.close()
+        n = 0
+        for r in rows:
+            try:
+                a = json.loads(r['data_sop'])
+            except Exception:
+                continue
+            if a and a.get('ok') and 'votes' not in a:
+                set_data_sop(r['id'], data_sop.rescore(a))
+                n += 1
+        if n:
+            logger.info(f'[數據分析] 舊紀錄改用計分制重算 {n} 筆')
+    except Exception as e:
+        logger.warning(f'[數據分析] 舊紀錄重算失敗: {e}')
 
 
 def update_excursion(signal_id: int, mfe_r: float, mae_r: float):
@@ -648,9 +676,10 @@ def _extra_stats(rows) -> dict:
             rel.setdefault('na', _G()).add(win, rm)
             continue
         n_data += 1
+        a = data_sop.rescore(a)          # 舊規則的紀錄改用計分制重算
         b = a.get('bias')
         rk = 'none' if not b else ('support' if b == d else 'oppose')
-        rel.setdefault(rk, _G()).add(win, rm)
+        rel.setdefault(rk + ('_' + (a.get('strength') or 'weak') if b else ''), _G()).add(win, rm)
         _dir_add(oi_state, (a.get('oi') or {}).get('state') or 'na', d, win, rm)
         c = (a.get('cvd') or {}).get('contract')
         _dir_add(cvd_type, c['key'] if c else 'none', d, win, rm)
@@ -671,7 +700,8 @@ def _extra_stats(rows) -> dict:
             lights_x.setdefault((lg, rk), _G()).add(win, rm)
         score_x.setdefault((_score_label(r['total_score'], r['score_max']), rk), _G()).add(win, rm)
 
-    rel_order = [('support', '數據支持（同方向）'), ('none', '數據無偏見'), ('oppose', '數據反方向'), ('na', '無數據')]
+    rel_order = [('support_strong', '數據支持（強）'), ('support_weak', '數據支持（弱）'), ('none', '數據無偏見'),
+                 ('oppose_weak', '數據反方向（弱）'), ('oppose_strong', '數據反方向（強）'), ('na', '無數據')]
     cols = [('support', '支持'), ('none', '無偏見'), ('oppose', '反方向')]
 
     def cross(store, row_labels):
