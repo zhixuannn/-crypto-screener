@@ -61,7 +61,8 @@
 
         /* ---------- 通用元件 ---------- */
         .section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 36px 0 14px; font-size: 17px; font-weight: 700; color: var(--text); }
-        .section-head .sh-left { display: flex; align-items: center; gap: 10px; }
+        .section-head .sh-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+        .section-head .sh-left .count { white-space: normal; }
         .section-head .count { color: var(--text-dim); font-weight: 400; font-size: 12px; }
         .section-head.first { margin-top: 0; }
 
@@ -154,6 +155,78 @@
         .chip { font-size: 10.5px; padding: 3px 7px; border-radius: 6px; color: var(--text-dim); background: var(--cell); font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
         .chip.full { color: var(--long); background: var(--long-soft); }
         .chip.part { color: var(--gold); background: var(--gold-soft); }
+        /* ---------- 數據流（視覺篩選器）---------- */
+        .flow-panel { padding: 16px 18px; }
+        .flow-ctrl { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-bottom: 10px; font-size: 13px; color: var(--text-dim); }
+        .flow-slider { display: flex; align-items: center; gap: 8px; }
+        .flow-slider b { color: var(--text); min-width: 46px; }
+        .flow-slider input { accent-color: var(--accent); width: 160px; }
+        .flow-upd { margin-left: auto; font-size: 12px; }
+        .flow-chart-wrap { position: relative; }
+        #flowChart { width: 100%; height: 460px; display: block; }
+        .flow-dot { cursor: pointer; }
+        .flow-tip { position: absolute; z-index: 5; pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.6; box-shadow: 0 8px 24px rgba(0,0,0,0.35); min-width: 150px; }
+        .flow-tip b { font-size: 14px; }
+        .coin-table-wrap { max-height: 520px; overflow: auto; }
+        .st-table td.nw { white-space: nowrap; }
+        @media (max-width: 760px) { .section-head .sh-left { display: block; } .section-head .sh-left .count { display: block; margin: 4px 0 0; font-weight: 500; } #flowChart { height: 340px; } .flow-slider input { width: 120px; } .flow-upd { margin-left: 0; } }
+
+        /* ---------- 統計頁：進階 ---------- */
+        .st-gap { margin-top: 16px; }
+        .kpi-grid.k4 { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-top: 16px; }
+        .chart-title .count, .section-head .count { margin-left: 8px; }
+        .st-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .st-table th { text-align: left; font-weight: 600; color: var(--text-dim); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+        .st-table td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .st-table td.lab { font-weight: 600; }
+        .st-scroll { overflow-x: auto; }
+        .wr { font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+        .wr.pos { color: var(--long); } .wr.neg { color: var(--short); } .wr.na { color: var(--text-dim); font-weight: 500; }
+        .nsub { color: var(--text-dim); font-size: 11px; font-family: 'JetBrains Mono', monospace; margin-left: 4px; }
+        .dist { display: flex; flex-direction: column; gap: 6px; }
+        .dist-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 40px; align-items: center; gap: 10px; font-size: 13px; }
+        .dist-bar { height: 10px; border-radius: 5px; background: var(--cell); overflow: hidden; }
+        .dist-bar i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
+        .dist-bar.win i { background: var(--long); } .dist-bar.loss i { background: var(--short); }
+        .sub-h { font-size: 12px; color: var(--text-dim); margin: 14px 0 6px; font-weight: 600; }
+        .sub-h:first-child { margin-top: 0; }
+        .coin-sel { height: 36px; border-radius: 10px; background: var(--panel); color: var(--text); border: 1px solid var(--border); padding: 0 10px; font-size: 13px; min-width: 130px; }
+        .coin-sum { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-dim); margin-bottom: 10px; }
+        .coin-sum b { color: var(--text); font-family: 'JetBrains Mono', monospace; }
+        #coinChart { width: 100%; height: 320px; display: block; }
+        .coin-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-dim); margin: 6px 0 12px; }
+        .coin-legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; }
+        .coin-row { cursor: pointer; } .coin-row:hover td { background: var(--hover); } .coin-row.sel td { background: var(--accent-soft); }
+        .res-chip { font-weight: 700; border-radius: 7px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+        .res-chip.w { background: var(--long-soft); color: var(--long); } .res-chip.l { background: var(--short-soft); color: var(--short); } .res-chip.o { background: var(--gold-soft); color: var(--gold); }
+
+        /* ---------- 數據 SOP 分析（照講義）---------- */
+        .ds-box { margin-bottom: 12px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.6; border: 1px solid var(--border); background: var(--cell); }
+        .ds-box .ds-h { font-weight: 800; margin-bottom: 2px; font-size: 13px; }
+        .ds-box.sup { border-color: color-mix(in srgb, var(--long) 45%, transparent); background: var(--long-soft); } .ds-box.sup .ds-h { color: var(--long); }
+        .ds-box.opp { border-color: color-mix(in srgb, var(--short) 45%, transparent); background: var(--short-soft); } .ds-box.opp .ds-h { color: var(--short); }
+        .ds-box.none { border-color: color-mix(in srgb, var(--gold) 45%, transparent); background: var(--gold-soft); } .ds-box.none .ds-h { color: var(--gold); }
+        .ds-box.na .ds-h { color: var(--text-dim); }
+        .ds-more { background: none; border: none; padding: 0; margin-top: 3px; color: var(--accent); font-size: 12px; cursor: pointer; }
+        .ds-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 7px; font-size: 11px; font-weight: 700; cursor: pointer; border: none; }
+        .ds-chip.sup { background: var(--long-soft); color: var(--long); } .ds-chip.opp { background: var(--short-soft); color: var(--short); }
+        .ds-chip.none { background: var(--gold-soft); color: var(--gold); } .ds-chip.na { background: var(--cell); color: var(--text-dim); }
+        .ds-full { font-size: 14px; line-height: 1.7; }
+        .ds-full h3 { margin: 0 0 6px; font-size: 16px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+        .ds-full h3 small { font-size: 12px; color: var(--text-dim); font-weight: 500; }
+        .ds-step { padding: 10px 0; border-top: 1px solid var(--border); }
+        .ds-step b.t { color: var(--accent); margin-right: 8px; }
+        .ds-st { font-weight: 700; color: var(--gold); } .ds-st.good { color: var(--long); } .ds-st.bad { color: var(--short); }
+        .ds-concl { margin-top: 8px; border-radius: 12px; padding: 12px 14px; border: 1px solid var(--border); background: var(--cell); }
+        .ds-concl .h { font-weight: 800; font-size: 15px; margin-bottom: 2px; }
+        .ds-concl.sup { border-color: color-mix(in srgb, var(--long) 45%, transparent); background: var(--long-soft); } .ds-concl.sup .h { color: var(--long); }
+        .ds-concl.opp { border-color: color-mix(in srgb, var(--short) 45%, transparent); background: var(--short-soft); } .ds-concl.opp .h { color: var(--short); }
+        .ds-concl.none { border-color: color-mix(in srgb, var(--gold) 45%, transparent); background: var(--gold-soft); } .ds-concl.none .h { color: var(--gold); }
+        .ds-foot { margin-top: 10px; font-size: 12px; color: var(--text-dim); }
+        .ds-wrap { margin-top: 16px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); }
+        .ds-modal { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+        .ds-modal-card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px; width: min(640px, 100%); max-height: 88vh; overflow-y: auto; position: relative; }
+        .ds-close { position: absolute; top: 10px; right: 12px; background: none; border: none; color: var(--text-dim); font-size: 20px; cursor: pointer; }
         .warn-banner { margin-bottom: 12px; padding: 9px 12px; border-radius: 10px; font-size: 12px; line-height: 1.5; color: var(--gold); background: var(--gold-soft); }
         .tv-badge { font-size: 10px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 2px 6px; }
         .warn-badge { font-size: 11px; color: var(--gold); }
@@ -394,6 +467,7 @@
             <div class="sub">週期 {{ timeframe }}</div>
             <button class="nav-item active" data-page="overview"><span class="ico">◈</span>總覽</button>
             <button class="nav-item" data-page="stats"><span class="ico">▤</span>統計</button>
+            <button class="nav-item" data-page="flow"><span class="ico">◎</span>數據流</button>
             <button class="nav-item" data-page="settings"><span class="ico">⚙</span>設定</button>
             {% if show_journal %}<a class="nav-item journal-link" href="/journal/"><span class="ico">✎</span>交易日誌</a>{% endif %}
         </div>
@@ -494,8 +568,64 @@
             <div class="section-head"><span class="sh-left">依紅綠燈看績效<span class="count">訊號當下 15m/30m/1H/4H/D 偏見，跟訊號同方向＝順勢</span></span></div>
             <div class="panel" id="byLightsBox"><div class="empty">載入中...</div></div>
 
+            <div class="kpi-grid k4" id="streakKpis"></div>
+
+            <div class="section-head"><span class="sh-left">做多／做空</span></div>
+            <div class="panel" id="lsBox"><div class="empty">載入中...</div></div>
+
+            <div class="section-head"><span class="sh-left">數據面<span class="count">訊號當下的數據有沒有支持這筆（照數據獵手講義判讀）</span></span></div>
+            <div class="panel" id="dataRelBox"><div class="empty">載入中...</div></div>
+            <div class="two-col st-gap">
+                <div class="panel"><div class="chart-title">紅綠燈 × 數據</div><div id="lightsXBox"></div></div>
+                <div class="panel"><div class="chart-title">分數 × 數據</div><div id="scoreXBox"></div></div>
+            </div>
+            <div class="panel st-gap" id="dataDetailBox"></div>
+
+            <div class="section-head"><span class="sh-left">時間</span>
+                <div class="tf-bar" id="hourModeBar" style="margin:0"><button type="button" class="tf-btn active" data-hmode="sess">A／M／D／X</button><button type="button" class="tf-btn" data-hmode="hour">每小時</button></div>
+            </div>
+            <div class="two-col">
+                <div class="panel"><div class="chart-title">時段勝率</div><div id="sessBox"></div></div>
+                <div class="panel"><div class="chart-title">星期幾</div><div id="weekBox"></div></div>
+            </div>
+            <div class="panel st-gap"><div class="chart-title">持有時間<span class="count" id="holdMed"></span></div><div id="holdBox"></div></div>
+
+            <div class="section-head"><span class="sh-left">單子本身</span></div>
+            <div class="two-col">
+                <div class="panel"><div class="chart-title">輸的單：進場後最多賺到幾 R<span class="count" id="mfeAvg"></span></div><div id="mfeBox"></div></div>
+                <div class="panel"><div class="chart-title">贏的單：進場後最多賠到幾 R<span class="count" id="maeAvg"></span></div><div id="maeBox"></div></div>
+            </div>
+            <div class="panel st-gap"><div class="chart-title">偏見已完成 vs 未完成</div><div id="biasDoneBox"></div></div>
+
             <div class="section-head"><span class="sh-left">分幣種績效</span></div>
             <div class="panel" id="perSymbolBox"><div class="empty">載入中...</div></div>
+
+            <div class="section-head"><span class="sh-left">幣種進出場<span class="count">選一個幣，看它每一筆在 K 線上的位置；點下面表格的一筆，圖就跳過去</span></span>
+                <select id="coinSel" class="coin-sel" aria-label="選幣種"></select>
+            </div>
+            <div class="panel" id="coinBox"><div class="empty">選一個幣種</div></div>
+        </div>
+
+        <div id="pageFlow" style="display: none;">
+            <div class="section-head first">
+                <span class="sh-left">數據流<span class="count">每個點是一個幣：越右邊 OI 漲越多，越上面價格漲越多。黃框＝主力建倉區（OI 漲很多、價格還沒動）</span></span>
+                <div class="tf-bar" id="flowWinBar" style="margin:0">
+                    <button type="button" class="tf-btn" data-fw="1h">1H</button>
+                    <button type="button" class="tf-btn active" data-fw="4h">4H</button>
+                    <button type="button" class="tf-btn" data-fw="24h">24H</button>
+                </div>
+            </div>
+            <div class="panel flow-panel">
+                <div class="flow-ctrl">
+                    <label class="flow-slider">OI 門檻 <b class="mono" id="flowOiVal">3.0%</b><input type="range" id="flowOi" min="0" max="20" step="0.5" value="3"></label>
+                    <label class="flow-slider">價格上限 <b class="mono" id="flowPxVal">±1.0%</b><input type="range" id="flowPx" min="0" max="5" step="0.1" value="1"></label>
+                    <span class="flow-upd" id="flowUpd">載入中…</span>
+                </div>
+                <div class="flow-chart-wrap"><svg id="flowChart" role="img" aria-label="OI 變化與價格變化的四象限圖"></svg><div class="flow-tip" id="flowTip" hidden></div></div>
+            </div>
+            <div class="section-head"><span class="sh-left">主力建倉區<span class="count" id="flowZoneCount"></span></span></div>
+            <div class="panel" id="flowZoneBox"><div class="empty">載入中…</div></div>
+            <div class="lk-note">照「數據獵手」Day6：先在這裡找 OI 上升、價格還沒動的幣，點它去查幣看 CVD 有沒有吸收背離（SOP 第二步）。每 5 分鐘更新。</div>
         </div>
 
         <div id="pageSettings" style="display: none;">
@@ -577,8 +707,8 @@
                     <div class="set-block">
                         <h3>3+1 最低分數</h3>
                         <div style="display:flex;align-items:center;gap:10px">
-                            <input type="number" class="score-in" id="pushMinScore" min="0" max="40" step="1" value="0" inputmode="numeric">
-                            <span class="set-hint">/ 40　填 0 ＝不限</span>
+                            <input type="number" class="score-in" id="pushMinScore" min="0" max="100" step="1" value="0" inputmode="numeric">
+                            <span class="set-hint">/ 100　填 0 ＝不限</span>
                         </div>
                         <span class="set-hint">分數低於這個的 3+1 訊號不通知（流動性沒有分數，不受影響）</span>
                     </div>
@@ -625,7 +755,10 @@
                 document.getElementById('pageOverview').style.display = page === 'overview' ? 'block' : 'none';
                 document.getElementById('pageStats').style.display = page === 'stats' ? 'block' : 'none';
                 document.getElementById('pageSettings').style.display = page === 'settings' ? 'block' : 'none';
+                document.getElementById('pageFlow').style.display = page === 'flow' ? 'block' : 'none';
+                if (page === 'flow') flowOpen(); else flowClose();
                 if (page === 'settings') { renderSettings(); pushRefresh(); }
+                if (page === 'stats') setTimeout(maybeLoadCoin, 0);
                 if (mobileMq.matches) setDrawer(false);
                 window.scrollTo(0, 0);
             });
@@ -766,7 +899,7 @@
                 'new': box.querySelector('[data-pref="new"]').checked,
                 'close': box.querySelector('[data-pref="close"]').checked,
                 strategies: picked('data-pstrat'), timeframes: picked('data-tfp'),
-                min_score: isNaN(ms) ? 0 : Math.max(0, Math.min(40, ms))
+                min_score: isNaN(ms) ? 0 : Math.max(0, Math.min(100, ms))
             };
         }
         function pushPrefsToUI(p) {
@@ -892,9 +1025,12 @@
             document.getElementById('pushMinScore').closest('.set-block').classList.toggle('push-dim', !xuan);
         });
 
+        // CoinGlass 盤面（K 線圖＋CVD、持倉、多空比等指標，跟講義用的同一個畫面），用幣安永續合約
+        var CG_1000 = { PEPE: 1, SHIB: 1, BONK: 1, FLOKI: 1, LUNC: 1, XEC: 1, SATS: 1, RATS: 1, CAT: 1, CHEEMS: 1, WHY: 1, X: 1, MOG: 1 };
         function cgUrl(base) {
-            var b = String(base).split('/')[0].replace(/^1000000|^1000/, '');
-            return 'https://www.coinglass.com/currencies/' + encodeURIComponent(b);
+            var b = String(base).split('/')[0].toUpperCase();
+            if (CG_1000[b]) b = '1000' + b;
+            return 'https://www.coinglass.com/tv/zh-TW/Binance_' + encodeURIComponent(b) + 'USDT';
         }
 
         function cgLinkHtml(fullSymbol) {
@@ -975,6 +1111,71 @@
             return s.tv_confirmed ? '<span class="tv-badge" title="TradingView 警報也確認了這個訊號">TV ✓</span>' : '';
         }
 
+        // ---------- 數據 SOP 分析（照「數據獵手」講義）----------
+        // 數據跟訊號的關係：sup 支持／opp 反方向／none 無偏見／na 無資料
+        function dsRel(bias, direction, na) {
+            if (na) return 'na';
+            if (!bias) return 'none';
+            return bias === direction ? 'sup' : 'opp';
+        }
+        function dsHead(rel, brief) {
+            if (rel === 'sup') return (brief.b === 'long' ? '數據偏多' : '數據偏空') + ' ✓ 跟訊號同方向';
+            if (rel === 'opp') return '✗ ' + (brief.b === 'long' ? '數據偏多' : '數據偏空') + '，跟訊號反方向';
+            if (rel === 'none') return '⚠ 數據無偏見，要注意';
+            return '數據無資料';
+        }
+        function dsBriefHtml(s) {
+            var b = s.data_brief;
+            if (!b) return '';
+            var rel = dsRel(b.b, s.direction, b.na);
+            var lines = (b.s || []).map(function(x) { return escapeHtml(x); }).join('<br>');
+            return '<div class="ds-box ' + rel + '"><div class="ds-h">' + escapeHtml(dsHead(rel, b)) + (b.sc ? '　<small>現貨確認</small>' : '') + '</div>' + lines +
+                   (b.na ? '' : '<br><button type="button" class="ds-more" data-ds="' + s.id + '">看完整分析 ›</button>') + '</div>';
+        }
+        function dsChipHtml(s) {
+            var b = s.data_brief;
+            if (!b) return '';
+            var rel = dsRel(b.b, s.direction, b.na);
+            var word = { sup: '數據 ✓', opp: '數據 ✗', none: '數據 —', na: '數據 ?' }[rel];
+            return '<button type="button" class="ds-chip ' + rel + '" data-ds="' + s.id + '" title="' + escapeHtml(dsHead(rel, b)) + '">' + word + '</button>';
+        }
+        // 完整分析（查幣頁、訊號「看完整分析」共用）。direction 有給的話，結論會說跟訊號同不同方向
+        function dsFullHtml(a, direction, title) {
+            if (!a) return '<div class="ds-full"><h3>數據 SOP 分析</h3><div class="ds-foot">這筆沒有數據紀錄（新版上線前的訊號）。</div></div>';
+            if (!a.ok) return '<div class="ds-full"><h3>數據 SOP 分析</h3><div class="ds-foot">— ' + escapeHtml(a.error || '無資料') + '</div></div>';
+            var t = a.text || {};
+            var rel = direction ? dsRel(a.bias, direction, false) : (a.bias === 'long' ? 'sup' : a.bias === 'short' ? 'opp' : 'none');
+            var stCls = function(i, st) {
+                if (i === 0) return a.oi.state === 'rising' ? 'good' : a.oi.state === 'falling' ? 'bad' : '';
+                if (i === 1) return a.cvd.contract ? (a.cvd.contract.key.indexOf('absorb') >= 0 ? 'good' : '') : '';
+                return '';
+            };
+            var steps = (t.steps || []).map(function(st, i) {
+                return '<div class="ds-step"><b class="t">' + escapeHtml(st.t) + '</b><span class="ds-st ' + stCls(i) + '">' + escapeHtml(st.state || '') + '</span><br>' + escapeHtml(st.text || '') + '</div>';
+            }).join('');
+            var concl = escapeHtml(t.conclusion || '');
+            if (direction && a.bias) concl += rel === 'sup' ? '（跟訊號同方向 ✓）' : '（跟訊號反方向 ✗）';
+            var when = new Date(a.ts || Date.now());
+            var hhmm = (when.getMonth() + 1) + '/' + when.getDate() + ' ' + String(when.getHours()).padStart(2, '0') + ':' + String(when.getMinutes()).padStart(2, '0');
+            return '<div class="ds-full"><h3>' + escapeHtml(title || '數據 SOP 分析') + '<small>15 分鐘｜' + hhmm + '</small></h3>' + steps +
+                   '<div class="ds-concl ' + rel + '"><div class="h">' + concl + '</div>' +
+                   (t.caution ? '<b>要注意：</b>' + escapeHtml(t.caution) + '<br>' : '') +
+                   (t.flip ? '<b>什麼時候會變：</b>' + escapeHtml(t.flip) : '') + '</div>' +
+                   '<div class="ds-foot">照「數據獵手」講義規則自動判讀，不是投資建議' +
+                   (a.funding != null ? '｜資金費率 ' + (a.funding * 100).toFixed(4) + '%' : '') + '</div></div>';
+        }
+        function openDataSop(id) {
+            var m = document.createElement('div');
+            m.className = 'ds-modal';
+            m.innerHTML = '<div class="ds-modal-card"><button class="ds-close" type="button" aria-label="關閉">×</button><div class="ds-body">載入中…</div></div>';
+            document.body.appendChild(m);
+            var close = function() { m.remove(); };
+            m.addEventListener('click', function(e) { if (e.target === m || e.target.classList.contains('ds-close')) close(); });
+            fetch('/api/signal/' + id + '/data_sop').then(function(r) { return r.json(); }).then(function(j) {
+                m.querySelector('.ds-body').innerHTML = dsFullHtml(j.analysis, j.direction, '訊號當下的數據分析');
+            }).catch(function() { m.querySelector('.ds-body').textContent = '載入失敗，再試一次'; });
+        }
+
         function warnBannerHtml(s) {
             if (!s.warning) return '';
             return '<div class="warn-banner">⚠️ <b>要小心</b><br>' + escapeHtml(s.warning) + '</div>';
@@ -1007,6 +1208,7 @@
                         '</div>' +
                         scoreRingHtml(s) +
                         warnBannerHtml(s) +
+                        dsBriefHtml(s) +
                         '<div class="price-boxes">' +
                             '<div class="price-box entry"><div class="pb-label">進場</div><div class="pb-value mono">' + formatPrice(s.entry_price) + '</div></div>' +
                             '<div class="price-box sl"><div class="pb-label">止損 SL</div><div class="pb-value mono">' + formatPrice(s.sl_price) + '</div></div>' +
@@ -1035,7 +1237,7 @@
                                 tfHtml + tvBadgeHtml(s) +
                                 '<span class="cc-dir ' + dirClass + '">' + dirLabel + '</span>' +
                                 scoreBadgeHtml(s) +
-                                lightsHtml(s) +
+                                lightsHtml(s) + dsChipHtml(s) +
                             '</div>' +
                         '</div>' +
                         '<div class="cc-bottom">' +
@@ -1052,6 +1254,10 @@
                 els[i].addEventListener('click', function() {
                     jumpToChart(this.getAttribute('data-symbol'));
                 });
+            }
+            var dsb = container.querySelectorAll('[data-ds]');
+            for (var d = 0; d < dsb.length; d++) {
+                dsb[d].addEventListener('click', function(e) { e.stopPropagation(); openDataSop(this.getAttribute('data-ds')); });
             }
             var sb = container.querySelectorAll('[data-snap]');
             for (var j = 0; j < sb.length; j++) {
@@ -1324,6 +1530,388 @@
             box.innerHTML = '<table><thead><tr><th>幣種</th><th>訊號數</th><th>勝率</th><th></th><th>總R數</th></tr></thead><tbody>' + rows + '</tbody></table>';
         }
 
+        // ==================== 數據流（視覺篩選器，數據獵手 Day6）====================
+        var flowState = { win: '4h', oi: 3, px: 1, data: null, timer: null };
+        try {
+            var fsv = JSON.parse(localStorage.getItem('xuanFlow') || '{}') || {};
+            if (fsv.win) flowState.win = fsv.win;
+            if (fsv.oi != null) flowState.oi = fsv.oi;
+            if (fsv.px != null) flowState.px = fsv.px;
+        } catch (e) {}
+        function flowSave() {
+            try { localStorage.setItem('xuanFlow', JSON.stringify({ win: flowState.win, oi: flowState.oi, px: flowState.px })); } catch (e) {}
+        }
+        function flowSyncCtrl() {
+            document.getElementById('flowOi').value = flowState.oi;
+            document.getElementById('flowPx').value = flowState.px;
+            document.getElementById('flowOiVal').textContent = Number(flowState.oi).toFixed(1) + '%';
+            document.getElementById('flowPxVal').textContent = '±' + Number(flowState.px).toFixed(1) + '%';
+            var bs = document.querySelectorAll('#flowWinBar [data-fw]');
+            for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('active', bs[i].getAttribute('data-fw') === flowState.win);
+        }
+        document.getElementById('flowWinBar').addEventListener('click', function(e) {
+            var b = e.target.closest('[data-fw]'); if (!b) return;
+            flowState.win = b.getAttribute('data-fw'); flowSave(); flowSyncCtrl(); flowRender();
+        });
+        document.getElementById('flowOi').addEventListener('input', function() { flowState.oi = +this.value; flowSave(); flowSyncCtrl(); flowRender(); });
+        document.getElementById('flowPx').addEventListener('input', function() { flowState.px = +this.value; flowSave(); flowSyncCtrl(); flowRender(); });
+        function flowLoad() {
+            fetch('/api/flow').then(function(r) { return r.json(); }).then(function(j) { flowState.data = j; flowRender(); })
+                .catch(function() { document.getElementById('flowUpd').textContent = '載入失敗，稍後自動重試'; });
+        }
+        function flowOpen() {
+            flowSyncCtrl(); flowLoad();
+            if (!flowState.timer) flowState.timer = setInterval(flowLoad, 60000);
+        }
+        function flowClose() {
+            if (flowState.timer) { clearInterval(flowState.timer); flowState.timer = null; }
+        }
+        var QUAD_NAME = { Q1: 'Q1 多頭建倉', Q2: 'Q2 空頭平倉', Q3: 'Q3 多頭平倉', Q4: 'Q4 空頭建倉' };
+        function flowQuad(o, p) { return o >= 0 && p >= 0 ? 'Q1' : o < 0 && p >= 0 ? 'Q2' : o < 0 ? 'Q3' : 'Q4'; }
+        function fpct(v) { return (v >= 0 ? '+' : '') + v.toFixed(2) + '%'; }
+        function flowRender() {
+            var d = flowState.data;
+            var upd = document.getElementById('flowUpd');
+            if (!d) return;
+            if (!d.updated_at) {
+                upd.textContent = d.updating ? '第一次整理資料中，大約 1～2 分鐘…' : '資料準備中，網站剛啟動時要等幾分鐘';
+            } else {
+                var t = new Date(d.updated_at);
+                upd.textContent = '更新 ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') + '｜' + (d.coins || []).length + ' 個幣';
+            }
+            var w = flowState.win;
+            var pts = (d.coins || []).filter(function(c) { return c[w] && c[w].oi != null && c[w].px != null; })
+                .map(function(c) { return { base: c.base, oi: c[w].oi, px: c[w].px }; });
+            var svg = document.getElementById('flowChart');
+            var W = svg.clientWidth || 900, H = svg.clientHeight || 460, pad = { l: 46, r: 16, t: 26, b: 34 };
+            var xmax = 2, ymax = 1;
+            pts.forEach(function(p) { xmax = Math.max(xmax, Math.abs(p.oi)); ymax = Math.max(ymax, Math.abs(p.px)); });
+            xmax = Math.max(xmax, flowState.oi * 1.3); ymax = Math.max(ymax, flowState.px * 1.6);
+            // 太極端的點縮到邊上（還是看得到），不讓一個幣把其他擠成一團
+            var sorted = pts.map(function(p) { return Math.abs(p.oi); }).sort(function(a, b) { return a - b; });
+            var cap = sorted.length > 6 ? sorted[Math.floor(sorted.length * 0.95)] * 1.25 : xmax;
+            xmax = Math.min(xmax, Math.max(cap, flowState.oi * 1.3, 2)) * 1.08;
+            var sy = pts.map(function(p) { return Math.abs(p.px); }).sort(function(a, b) { return a - b; });
+            var capy = sy.length > 6 ? sy[Math.floor(sy.length * 0.95)] * 1.25 : ymax;
+            ymax = Math.min(ymax, Math.max(capy, flowState.px * 1.6, 1)) * 1.08;
+            var X = function(v) { return pad.l + (Math.max(-xmax, Math.min(xmax, v)) + xmax) / (2 * xmax) * (W - pad.l - pad.r); };
+            var Y = function(v) { return pad.t + (ymax - Math.max(-ymax, Math.min(ymax, v))) / (2 * ymax) * (H - pad.t - pad.b); };
+            var g = '';
+            // 四象限底色＋名稱
+            g += '<rect x="' + X(0) + '" y="' + pad.t + '" width="' + (X(xmax) - X(0)) + '" height="' + (Y(0) - pad.t) + '" style="fill:var(--long);fill-opacity:0.05"/>';
+            g += '<rect x="' + X(0) + '" y="' + Y(0) + '" width="' + (X(xmax) - X(0)) + '" height="' + (Y(-ymax) - Y(0)) + '" style="fill:var(--short);fill-opacity:0.05"/>';
+            var qlab = [['Q2 空頭平倉', pad.l + 6, pad.t + 14, 'start'], ['Q1 多頭建倉', W - pad.r - 6, pad.t + 14, 'end'],
+                        ['Q3 多頭平倉', pad.l + 6, H - pad.b - 8, 'start'], ['Q4 空頭建倉', W - pad.r - 6, H - pad.b - 8, 'end']];
+            qlab.forEach(function(q) { g += '<text x="' + q[1] + '" y="' + q[2] + '" text-anchor="' + q[3] + '" style="fill:var(--text-dim);font-size:12px;font-weight:600">' + q[0] + '</text>'; });
+            // 格線
+            [-1, -0.5, 0.5, 1].forEach(function(f) {
+                var xv = xmax / 1.08 * f, yv = ymax / 1.08 * f;
+                g += '<line x1="' + X(xv) + '" x2="' + X(xv) + '" y1="' + pad.t + '" y2="' + (H - pad.b) + '" style="stroke:var(--border)" stroke-dasharray="2 4"/>';
+                g += '<text x="' + X(xv) + '" y="' + (H - pad.b + 16) + '" text-anchor="middle" style="fill:var(--text-dim);font-size:11px">' + fpct(xv).replace('.00', '') + '</text>';
+                g += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + Y(yv) + '" y2="' + Y(yv) + '" style="stroke:var(--border)" stroke-dasharray="2 4"/>';
+                g += '<text x="' + (pad.l - 6) + '" y="' + (Y(yv) + 4) + '" text-anchor="end" style="fill:var(--text-dim);font-size:11px">' + fpct(yv).replace('.00', '') + '</text>';
+            });
+            g += '<line x1="' + X(0) + '" x2="' + X(0) + '" y1="' + pad.t + '" y2="' + (H - pad.b) + '" style="stroke:var(--text-dim)" stroke-opacity="0.6"/>';
+            g += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" style="stroke:var(--text-dim)" stroke-opacity="0.6"/>';
+            g += '<text x="' + (W - pad.r) + '" y="' + (H - 4) + '" text-anchor="end" style="fill:var(--text-dim);font-size:11px">X 軸：持倉 OI 變化 →</text>';
+            g += '<text x="' + (pad.l) + '" y="' + 12 + '" style="fill:var(--text-dim);font-size:11px">↑ Y 軸：價格變化</text>';
+            // 主力建倉區
+            var zx = X(flowState.oi), zy1 = Y(flowState.px), zy2 = Y(-flowState.px);
+            g += '<rect x="' + zx + '" y="' + zy1 + '" width="' + Math.max(0, W - pad.r - zx) + '" height="' + Math.max(1, zy2 - zy1) + '" style="fill:var(--gold);fill-opacity:0.10;stroke:var(--gold);stroke-opacity:0.8" stroke-dasharray="5 4"/>';
+            g += '<text x="' + (zx + 6) + '" y="' + (zy1 - 6) + '" style="fill:var(--gold);font-size:12px;font-weight:700">主力建倉區</text>';
+            var zone = [];
+            var dots = pts.map(function(p, i) {
+                var inZ = p.oi >= flowState.oi && Math.abs(p.px) <= flowState.px;
+                if (inZ) zone.push(p);
+                var col = inZ ? 'var(--gold)' : (p.px >= 0 ? 'var(--long)' : 'var(--short)');
+                var cx = X(p.oi), cy = Y(p.px);
+                return '<g class="flow-dot" data-i="' + i + '"><circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (inZ ? 6 : 4.5) + '" style="fill:' + col + ';fill-opacity:' + (inZ ? 1 : 0.75) + '"/>' +
+                       ((inZ || Math.abs(p.oi) > xmax * 0.45 || Math.abs(p.px) > ymax * 0.55) ? '<text x="' + (cx > W - 70 ? cx - 8 : cx + 8).toFixed(1) + '" y="' + (cy + 4).toFixed(1) + '" text-anchor="' + (cx > W - 70 ? 'end' : 'start') + '" style="fill:var(--text);font-size:11px;font-weight:600">' + escapeHtml(p.base) + '</text>' : '') + '</g>';
+            }).join('');
+            svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+            svg.innerHTML = g + (pts.length ? dots : '<text x="50%" y="50%" text-anchor="middle" style="fill:var(--text-dim);font-size:13px">' + (d.updated_at ? '這個時間範圍沒有資料' : '資料準備中…') + '</text>');
+            var tip = document.getElementById('flowTip');
+            var ds = svg.querySelectorAll('.flow-dot');
+            for (var k = 0; k < ds.length; k++) {
+                ds[k].addEventListener('mouseenter', showTip); ds[k].addEventListener('click', showTip);
+                ds[k].addEventListener('mouseleave', function() { tip.hidden = true; });
+            }
+            function showTip(e) {
+                var p = pts[+this.getAttribute('data-i')], q = flowQuad(p.oi, p.px);
+                var inZ = p.oi >= flowState.oi && Math.abs(p.px) <= flowState.px;
+                tip.innerHTML = '<b>' + escapeHtml(p.base) + '</b><br>持倉變化 <span class="mono">' + fpct(p.oi) + '</span><br>價格變化 <span class="mono">' + fpct(p.px) + '</span><br>象限　' + QUAD_NAME[q] +
+                                (inZ ? '<br><span style="color:var(--gold);font-weight:700">在主力建倉區</span>' : '') + '<br><span style="color:var(--accent)">點一下去查幣 ›</span>';
+                var r = svg.getBoundingClientRect(), wr = svg.parentNode.getBoundingClientRect();
+                var cx = +this.querySelector('circle').getAttribute('cx') / W * r.width, cy = +this.querySelector('circle').getAttribute('cy') / H * r.height;
+                tip.hidden = false;
+                tip.style.left = Math.min(cx + 12, r.width - tip.offsetWidth - 4) + 'px';
+                tip.style.top = Math.max(0, cy - tip.offsetHeight - 8) + 'px';
+                if (e.type === 'click') flowGoLookup(p.base);
+            }
+            zone.sort(function(a, b) { return b.oi - a.oi; });
+            document.getElementById('flowZoneCount').textContent = zone.length + ' 個（' + w.toUpperCase() + '，OI ≥ ' + Number(flowState.oi).toFixed(1) + '%、價格 ±' + Number(flowState.px).toFixed(1) + '% 內）';
+            var zb = document.getElementById('flowZoneBox');
+            if (!zone.length) { zb.innerHTML = '<div class="empty">目前沒有幣在主力建倉區，可以把 OI 門檻拉低一點，或價格上限拉寬一點</div>'; return; }
+            zb.innerHTML = '<div class="st-scroll"><table class="st-table"><thead><tr><th>幣種</th><th>OI 變化</th><th>價格變化</th><th>象限</th><th></th></tr></thead><tbody>' +
+                zone.map(function(p) {
+                    return '<tr class="coin-row" data-fb="' + escapeHtml(p.base) + '"><td class="lab">' + escapeHtml(p.base) + '</td><td class="mono pos-text">' + fpct(p.oi) + '</td><td class="mono">' + fpct(p.px) + '</td><td class="nw">' + QUAD_NAME[flowQuad(p.oi, p.px)] + '</td><td class="nw" style="color:var(--accent)">查幣 ›</td></tr>';
+                }).join('') + '</tbody></table></div>';
+            var rows = zb.querySelectorAll('[data-fb]');
+            for (var m = 0; m < rows.length; m++) rows[m].addEventListener('click', function() { flowGoLookup(this.getAttribute('data-fb')); });
+        }
+        function flowGoLookup(base) {
+            var ov = document.querySelector('.nav-item[data-page="overview"]');
+            if (ov) ov.click();
+            var inp = document.getElementById('lookupInput');
+            inp.value = base;
+            document.getElementById('lookupBtn').click();
+            inp.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        window.addEventListener('resize', function() { if (document.getElementById('pageFlow').style.display !== 'none') flowRender(); });
+
+        // ==================== 統計頁：進階統計 ====================
+        function wrHtml(g) {
+            if (!g || !g.n) return '<span class="wr na">—</span>';
+            var cls = g.win_rate >= 50 ? 'pos' : 'neg';
+            return '<span class="wr ' + cls + '">' + g.win_rate.toFixed(0) + '%</span><span class="nsub">' + g.n + ' 筆</span>';
+        }
+        function rHtml(g) {
+            if (!g || !g.n) return '<span class="wr na">—</span>';
+            return '<span class="wr ' + (g.r >= 0 ? 'pos' : 'neg') + '">' + (g.r >= 0 ? '+' : '') + g.r.toFixed(1) + 'R</span>';
+        }
+        var NO_DATA = '<div class="empty">還沒有資料（新版上線後的新訊號結單後才會出現）</div>';
+        function groupTable(rows, head) {
+            if (!rows || !rows.length) return NO_DATA;
+            var b = rows.map(function(g) {
+                return '<tr><td class="lab">' + escapeHtml(g.label) + '</td><td>' + wrHtml(g) + '</td>' +
+                       '<td class="bar-cell"><div class="minibar"><i style="width:' + Math.min(100, g.win_rate || 0).toFixed(0) + '%"></i></div></td><td>' + rHtml(g) + '</td></tr>';
+            }).join('');
+            return '<div class="st-scroll"><table class="st-table"><thead><tr><th>' + escapeHtml(head || '') + '</th><th>勝率</th><th></th><th>總R</th></tr></thead><tbody>' + b + '</tbody></table></div>';
+        }
+        // 每一列分做多／做空（講義的情況要分方向看）
+        function dirTable(rows, head) {
+            if (!rows || !rows.length) return NO_DATA;
+            var b = rows.map(function(x) {
+                return '<tr><td class="lab">' + escapeHtml(x.label) + '</td><td>' + wrHtml(x.long) + '</td><td>' + wrHtml(x['short']) + '</td><td>' + wrHtml(x.all) + '</td><td>' + rHtml(x.all) + '</td></tr>';
+            }).join('');
+            return '<div class="st-scroll"><table class="st-table"><thead><tr><th>' + escapeHtml(head || '') + '</th><th>做多</th><th>做空</th><th>合計</th><th>總R</th></tr></thead><tbody>' + b + '</tbody></table></div>';
+        }
+        function crossTable(rows, head) {
+            if (!rows || !rows.length) return NO_DATA;
+            var b = rows.map(function(x) {
+                return '<tr><td class="lab">' + escapeHtml(x.label) + '</td><td>' + wrHtml(x.cells.support) + '</td><td>' + wrHtml(x.cells.none) + '</td><td>' + wrHtml(x.cells.oppose) + '</td></tr>';
+            }).join('');
+            return '<div class="st-scroll"><table class="st-table"><thead><tr><th>' + escapeHtml(head) + '</th><th>數據支持</th><th>無偏見</th><th>反方向</th></tr></thead><tbody>' + b + '</tbody></table></div>';
+        }
+        function distHtml(list, cls) {
+            var max = 0, tot = 0;
+            (list || []).forEach(function(x) { max = Math.max(max, x.n); tot += x.n; });
+            if (!tot) return NO_DATA;
+            return '<div class="dist">' + list.map(function(x) {
+                return '<div class="dist-row"><span>' + escapeHtml(x.label) + '</span><div class="dist-bar ' + (cls || '') + '"><i style="width:' + (max ? x.n / max * 100 : 0).toFixed(0) + '%"></i></div><span class="mono">' + x.n + '</span></div>';
+            }).join('') + '</div>';
+        }
+        function fmtMin(m) {
+            if (m == null) return '—';
+            return m < 60 ? Math.round(m) + ' 分' : (m / 60).toFixed(1) + ' 小時';
+        }
+        var hourMode = 'sess', lastExtra = null;
+        function renderSessBox() {
+            if (!lastExtra) return;
+            document.getElementById('sessBox').innerHTML = hourMode === 'sess' ? groupTable(lastExtra.session, '時段（台灣時間）') : groupTable(lastExtra.hours, '幾點（台灣時間）');
+        }
+        document.getElementById('hourModeBar').addEventListener('click', function(e) {
+            var b = e.target.closest('[data-hmode]'); if (!b) return;
+            hourMode = b.getAttribute('data-hmode');
+            var bs = this.querySelectorAll('[data-hmode]');
+            for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('active', bs[i] === b);
+            renderSessBox();
+        });
+
+        function renderExtra(e) {
+            if (!e) return;
+            lastExtra = e;
+            var st = e.streak || {};
+            var cur = st.current ? (st.current_type === 'win' ? '連贏 ' : '連輸 ') + st.current + ' 筆' : '—';
+            document.getElementById('streakKpis').innerHTML =
+                '<div class="kpi"><div class="kpi-label">最長連贏</div><div class="kpi-value pos">' + (st.win_max || 0) + '</div><div class="kpi-sub">筆</div></div>' +
+                '<div class="kpi"><div class="kpi-label">最長連輸</div><div class="kpi-value neg">' + (st.loss_max || 0) + '</div><div class="kpi-sub">筆</div></div>' +
+                '<div class="kpi"><div class="kpi-label">最大回撤</div><div class="kpi-value neg">' + (st.max_dd ? '-' + st.max_dd.toFixed(1) : '0') + 'R</div><div class="kpi-sub">從最高點最多掉幾 R</div></div>' +
+                '<div class="kpi"><div class="kpi-label">目前</div><div class="kpi-value">' + cur + '</div><div class="kpi-sub">最近連續的結果</div></div>';
+            document.getElementById('lsBox').innerHTML = groupTable(e.long_short, '方向');
+
+            document.getElementById('dataRelBox').innerHTML = '<div class="lights-sub">共 ' + (e.n_data || 0) + ' 筆有數據紀錄</div>' + groupTable(e.data_rel, '訊號當下的數據');
+            document.getElementById('lightsXBox').innerHTML = crossTable(e.lights_x, '紅綠燈順勢燈數');
+            document.getElementById('scoreXBox').innerHTML = crossTable(e.score_x, '分數');
+            var q = e.quadrant || {}, z = e.zone || {};
+            document.getElementById('dataDetailBox').innerHTML =
+                '<div class="chart-title">各項數據分開看</div>' +
+                '<div class="sub-h">① OI</div>' + dirTable(e.oi_state, 'OI 狀態') +
+                '<div class="sub-h">② CVD 背離（合約）</div>' + dirTable(e.cvd_type, '背離種類') +
+                '<div class="sub-h">有 CVD 背離但 OI 在下降（驗證「OI 沒升就不參與」）</div>' + dirTable(e.div_oi_down, '') +
+                '<div class="sub-h">③ 多空比</div>' + dirTable(e.ls_read, '多空比判讀') +
+                '<div class="sub-h">資金費率</div>' + dirTable(e.funding, '') +
+                '<div class="sub-h">訊號當下在哪個象限（4H）</div>' + dirTable(q['4h'], '象限') +
+                '<div class="sub-h">訊號當下在哪個象限（1H）</div>' + dirTable(q['1h'], '象限') +
+                '<div class="sub-h">訊號當下在哪個象限（24H）</div>' + dirTable(q['24h'], '象限') +
+                '<div class="sub-h">主力建倉區（OI 漲 ≥3%、價格 ±1% 內）</div>' + dirTable((z['4h'] || []).map(function(x) { return Object.assign({}, x, { label: '4H ' + x.label }); })
+                    .concat((z['1h'] || []).map(function(x) { return Object.assign({}, x, { label: '1H ' + x.label }); }))
+                    .concat((z['24h'] || []).map(function(x) { return Object.assign({}, x, { label: '24H ' + x.label }); })), '');
+
+            renderSessBox();
+            document.getElementById('weekBox').innerHTML = groupTable(e.weekday, '星期（台灣時間）');
+            var h = e.hold || {};
+            document.getElementById('holdMed').textContent = '中位數：贏的單 ' + fmtMin(h.win_median) + '、輸的單 ' + fmtMin(h.loss_median);
+            document.getElementById('holdBox').innerHTML = '<div class="two-col"><div><div class="sub-h">贏的單</div>' + distHtml(h.win, 'win') + '</div><div><div class="sub-h">輸的單</div>' + distHtml(h.loss, 'loss') + '</div></div>';
+            var x = e.excursion || {};
+            document.getElementById('mfeAvg').textContent = x.loss_mfe_avg != null ? '平均 ' + x.loss_mfe_avg + 'R' : '';
+            document.getElementById('maeAvg').textContent = x.win_mae_avg != null ? '平均 ' + x.win_mae_avg + 'R' : '';
+            document.getElementById('mfeBox').innerHTML = distHtml(x.loss_mfe, 'win');
+            document.getElementById('maeBox').innerHTML = distHtml(x.win_mae, 'loss');
+            document.getElementById('biasDoneBox').innerHTML = groupTable(e.bias_done, '訊號當下的偏見');
+        }
+
+        // ==================== 統計頁：幣種進出場（圖＋表）====================
+        var coinState = { base: null, trades: [], sel: null };
+        function fillCoinSelect(perSymbol) {
+            var sel = document.getElementById('coinSel');
+            var keep = sel.value;
+            var opts = '<option value="">選幣種…</option>' + (perSymbol || []).map(function(r) {
+                return '<option value="' + escapeHtml(r.symbol) + '">' + escapeHtml(r.symbol) + '（' + r.total + ' 筆）</option>';
+            }).join('');
+            sel.innerHTML = opts;
+            if (keep && (perSymbol || []).some(function(r) { return r.symbol === keep; })) sel.value = keep;
+            else if (perSymbol && perSymbol.length && !keep) sel.value = perSymbol[0].symbol;
+            maybeLoadCoin();
+        }
+        // 只有在統計頁打開時才去抓（免得在總覽也一直抓 K 線）；切換策略／週期／時間範圍會重抓
+        function maybeLoadCoin() {
+            var sel = document.getElementById('coinSel');
+            if (document.getElementById('pageStats').style.display === 'none' || !sel.value) return;
+            if (sel.value !== coinState.base || buildQueryString() !== coinState.qs) loadCoin(sel.value);
+        }
+        document.getElementById('coinSel').addEventListener('change', function() { if (this.value) loadCoin(this.value); });
+        function loadCoin(base) {
+            coinState.base = base;
+            coinState.qs = buildQueryString();
+            var box = document.getElementById('coinBox');
+            box.innerHTML = '<div class="empty">載入中…</div>';
+            fetch('/api/coin_trades?symbol=' + encodeURIComponent(base) + '&' + buildQueryString()).then(function(r) { return r.json(); }).then(function(j) {
+                if (coinState.base !== base) return;
+                coinState.trades = (j.trades || []);
+                var closed = coinState.trades.filter(function(t) { return t.r != null; });
+                coinState.sel = coinState.trades.length ? coinState.trades[0].id : null;
+                renderCoin();
+            }).catch(function() { box.innerHTML = '<div class="empty">載入失敗</div>'; });
+        }
+        function tradeTime(ms) {
+            var d = new Date(ms);
+            return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        }
+        function holdText(t) {
+            if (!t.closed_at) return '進行中';
+            return fmtMin((t.closed_at - t.detected_at) / 60000);
+        }
+        function renderCoin() {
+            var box = document.getElementById('coinBox');
+            var ts = coinState.trades;
+            if (!ts.length) { box.innerHTML = '<div class="empty">這個範圍內沒有這個幣的訊號</div>'; return; }
+            var closed = ts.filter(function(t) { return t.r != null; });
+            var w = closed.filter(function(t) { return t.status === 'tp_hit'; }).length;
+            var rs = closed.reduce(function(a, t) { return a + t.r; }, 0);
+            var rows = ts.map(function(t) {
+                var res = t.status === 'tp_hit' ? '<span class="res-chip w">止盈 +' + (t.r != null ? t.r.toFixed(1) : '1') + 'R</span>' :
+                          t.status === 'sl_hit' ? '<span class="res-chip l">止損 ' + (t.r != null ? t.r.toFixed(1) : '-1') + 'R</span>' : '<span class="res-chip o">追蹤中</span>';
+                var dir = t.direction === 'long' ? '<span class="pos-text">▲ 做多</span>' : '<span class="neg-text">▼ 做空</span>';
+                return '<tr class="coin-row' + (t.id === coinState.sel ? ' sel' : '') + '" data-tid="' + t.id + '">' +
+                       '<td class="mono">' + tradeTime(t.candle_time) + '</td><td>' + dir + '</td><td class="mono">' + (t.total_score != null ? t.total_score : '—') + '</td>' +
+                       '<td>' + (t.lights ? lightsHtml(t) : '—') + '</td><td>' + (t.data_brief ? dsChipHtml(t) : '—') + '</td>' +
+                       '<td class="mono">' + formatPrice(t.entry_price) + '</td><td class="mono neg-text">' + formatPrice(t.sl_price) + '</td><td class="mono pos-text">' + formatPrice(t.tp_price) + '</td>' +
+                       '<td class="mono">' + holdText(t) + '</td><td>' + res + '</td></tr>';
+            }).join('');
+            box.innerHTML = '<div class="coin-sum"><span>筆數 <b>' + ts.length + '</b></span><span>勝率 <b>' + (closed.length ? (w / closed.length * 100).toFixed(0) + '%' : '—') + '</b></span>' +
+                            '<span>累積 <b class="' + (rs >= 0 ? 'pos-text' : 'neg-text') + '">' + (rs >= 0 ? '+' : '') + rs.toFixed(1) + 'R</b></span></div>' +
+                            '<svg id="coinChart" role="img" aria-label="K 線圖"></svg>' +
+                            '<div class="coin-legend"><span><i style="background:var(--accent)"></i>進場</span><span><i style="background:var(--long)"></i>止盈</span><span><i style="background:var(--short)"></i>止損</span><span>▲ 做多　▼ 做空　框框＝進場到出場</span></div>' +
+                            '<div class="st-scroll coin-table-wrap"><table class="st-table"><thead><tr><th>進場時間</th><th>方向</th><th>分數</th><th>紅綠燈</th><th>數據</th><th>進場</th><th>止損</th><th>止盈</th><th>持有</th><th>結果</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+            var trs = box.querySelectorAll('.coin-row');
+            for (var i = 0; i < trs.length; i++) trs[i].addEventListener('click', function(e) {
+                if (e.target.closest('[data-ds]')) return;
+                coinState.sel = +this.getAttribute('data-tid');
+                var all = box.querySelectorAll('.coin-row');
+                for (var k = 0; k < all.length; k++) all[k].classList.toggle('sel', +all[k].getAttribute('data-tid') === coinState.sel);
+                drawCoinChart();
+            });
+            var dsb = box.querySelectorAll('[data-ds]');
+            for (var d = 0; d < dsb.length; d++) dsb[d].addEventListener('click', function(e) { e.stopPropagation(); openDataSop(this.getAttribute('data-ds')); });
+            drawCoinChart();
+        }
+        var TF_MS_JS = { '5m': 300000, '15m': 900000, '1h': 3600000 };
+        function drawCoinChart() {
+            var t = coinState.trades.filter(function(x) { return x.id === coinState.sel; })[0];
+            var svg = document.getElementById('coinChart');
+            if (!t || !svg) return;
+            var tf = t.timeframe || '5m', step = TF_MS_JS[tf] || 300000;
+            var end = (t.closed_at || Date.now()) + 25 * step;
+            var start = t.candle_time - 80 * step;
+            if ((end - start) / step > 380) start = end - 380 * step;
+            var base = coinState.base;
+            svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="currentColor" style="fill:var(--text-dim);font-size:13px">K 線載入中…</text>';
+            fetch('/api/candles?symbol=' + encodeURIComponent(base) + '&tf=' + tf + '&start=' + start + '&end=' + end).then(function(r) { return r.json(); }).then(function(j) {
+                if (coinState.base !== base || coinState.sel !== t.id) return;
+                if (!j.ok || !j.candles || j.candles.length < 2) { svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" style="fill:var(--text-dim);font-size:13px">K 線暫時抓不到</text>'; return; }
+                paintCoinChart(svg, j.candles, step);
+            });
+        }
+        function paintCoinChart(svg, cs, step) {
+            var W = svg.clientWidth || 900, H = svg.clientHeight || 320, padL = 8, padR = 62, padT = 14, padB = 22;
+            var t0 = cs[0][0], t1 = cs[cs.length - 1][0] + step;
+            var trades = coinState.trades.filter(function(t) { return (t.closed_at || Date.now()) >= t0 && t.candle_time <= t1 && (t.timeframe || '5m') === (coinState.trades.filter(function(x) { return x.id === coinState.sel; })[0] || {}).timeframe; });
+            var lo = Infinity, hi = -Infinity;
+            cs.forEach(function(c) { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); });
+            trades.forEach(function(t) { [t.sl_price, t.tp_price].forEach(function(v) { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); });
+            var padP = (hi - lo) * 0.06 || hi * 0.01; lo -= padP; hi += padP;
+            var x = function(ms) { return padL + (ms - t0) / (t1 - t0) * (W - padL - padR); };
+            var y = function(v) { return padT + (hi - v) / (hi - lo) * (H - padT - padB); };
+            var bw = Math.max(1, (W - padL - padR) / cs.length * 0.62);
+            var g = '';
+            for (var k = 0; k <= 4; k++) {
+                var v = lo + (hi - lo) * k / 4;
+                g += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" style="stroke:var(--border)" stroke-width="1"/>' +
+                     '<text x="' + (W - padR + 6) + '" y="' + (y(v) + 4).toFixed(1) + '" style="fill:var(--text-dim);font-size:11px;font-family:JetBrains Mono,monospace">' + formatPrice(v) + '</text>';
+            }
+            var boxes = '', marks = '';
+            trades.forEach(function(t) {
+                var xa = x(t.candle_time), xb = x(t.closed_at || t1), win = t.status === 'tp_hit', open = t.status === 'open';
+                var col = open ? 'var(--gold)' : win ? 'var(--long)' : 'var(--short)';
+                var top = Math.min(y(t.sl_price), y(t.tp_price)), hgt = Math.abs(y(t.sl_price) - y(t.tp_price));
+                var selC = t.id === coinState.sel;
+                boxes += '<rect x="' + xa.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + Math.max(2, xb - xa).toFixed(1) + '" height="' + hgt.toFixed(1) + '" style="fill:' + col + ';fill-opacity:' + (selC ? 0.13 : 0.06) + ';stroke:' + col + ';stroke-opacity:' + (selC ? 0.8 : 0.35) + '" stroke-dasharray="3 3"/>' +
+                         '<line x1="' + xa.toFixed(1) + '" x2="' + xb.toFixed(1) + '" y1="' + y(t.entry_price).toFixed(1) + '" y2="' + y(t.entry_price).toFixed(1) + '" style="stroke:var(--accent)" stroke-width="1.5"/>' +
+                         '<line x1="' + xa.toFixed(1) + '" x2="' + xb.toFixed(1) + '" y1="' + y(t.tp_price).toFixed(1) + '" y2="' + y(t.tp_price).toFixed(1) + '" style="stroke:var(--long)" stroke-width="1.5"/>' +
+                         '<line x1="' + xa.toFixed(1) + '" x2="' + xb.toFixed(1) + '" y1="' + y(t.sl_price).toFixed(1) + '" y2="' + y(t.sl_price).toFixed(1) + '" style="stroke:var(--short)" stroke-width="1.5"/>';
+                var L = t.direction === 'long';
+                marks += '<text x="' + (xa - 6).toFixed(1) + '" y="' + (L ? y(Math.min(t.sl_price, t.entry_price)) + 16 : y(Math.max(t.sl_price, t.entry_price)) - 6).toFixed(1) + '" style="fill:' + (L ? 'var(--long)' : 'var(--short)') + ';font-size:15px;font-weight:800">' + (L ? '▲' : '▼') + '</text>';
+                if (!open) {
+                    var lab = (t.r >= 0 ? '+' : '') + (t.r != null ? t.r.toFixed(1) : '?') + 'R', ly = win ? y(t.tp_price) : y(t.sl_price);
+                    marks += '<rect x="' + (xb - 38).toFixed(1) + '" y="' + (ly - 22).toFixed(1) + '" width="40" height="17" rx="5" style="fill:' + col + '"/>' +
+                             '<text x="' + (xb - 18).toFixed(1) + '" y="' + (ly - 9.5).toFixed(1) + '" text-anchor="middle" style="fill:var(--bg);font-size:11px;font-weight:800">' + lab + '</text>';
+                }
+            });
+            var candles = cs.map(function(c) {
+                var up = c[4] >= c[1], col = up ? 'var(--long)' : 'var(--short)', cx = x(c[0] + step / 2);
+                return '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + y(c[2]).toFixed(1) + '" y2="' + y(c[3]).toFixed(1) + '" style="stroke:' + col + '"/>' +
+                       '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + y(Math.max(c[1], c[4])).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Math.abs(y(c[1]) - y(c[4]))).toFixed(1) + '" style="fill:' + col + '"/>';
+            }).join('');
+            var labs = '';
+            for (var q = 0; q < 5; q++) {
+                var ms = t0 + (t1 - t0) * q / 4;
+                labs += '<text x="' + x(ms).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (q === 0 ? 'start' : q === 4 ? 'end' : 'middle') + '" style="fill:var(--text-dim);font-size:11px">' + tradeTime(ms) + '</text>';
+            }
+            svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+            svg.innerHTML = g + boxes + candles + marks + labs;
+        }
+
         function renderStats(data) {
             var overall = data.xuan_overall_stats;
             var perSymbol = data.xuan_per_symbol_stats;
@@ -1343,6 +1931,8 @@
             renderByScore(overall.by_score);
             renderByLights(overall.by_lights);
             renderPerSymbol(perSymbol);
+            renderExtra(overall.extra);
+            fillCoinSelect(perSymbol);
         }
 
         function renderScanList(data) {
@@ -1453,27 +2043,27 @@
             function derivTiles(m, okx) {
                 var h = '';
                 var fr = m.funding_rate;
-                h += '<div class="tile"><div class="t-label">資金費率（BingX）</div>' +
+                h += '<div class="tile"><div class="t-label">資金費率</div>' +
                      (fr == null ? '<div class="t-val none">— 無資料</div>' :
                       '<div class="t-val ' + (fr > 0 ? 'long' : fr < 0 ? 'short' : 'none') + ' mono">' + (fr >= 0 ? '+' : '') + (fr * 100).toFixed(4) + '%</div>' +
                       '<div class="t-sub">' + (fr > 0 ? '做多的付錢給做空的' : fr < 0 ? '做空的付錢給做多的' : '多空打平') + '</div>') + '</div>';
                 var oi = m.open_interest;
-                h += '<div class="tile"><div class="t-label">持倉量 OI（BingX）</div>' +
+                h += '<div class="tile"><div class="t-label">持倉量 OI</div>' +
                      (oi == null ? '<div class="t-val none">— 無資料</div>' : '<div class="t-val mono">' + fmtUsd(oi) + '</div><div class="t-sub">還沒平倉的合約總值</div>') + '</div>';
                 if (!okx || !okx.ok) {
-                    return h + '<div class="tile lk-lights-tile"><div class="t-label">多空人數比・CVD（OKX 15m）</div><div class="t-val none">— ' + escapeHtml((okx && okx.error) || '無資料') + '</div></div>';
+                    return h + '<div class="tile lk-lights-tile"><div class="t-label">多空人數比・CVD（15m）</div><div class="t-val none">— ' + escapeHtml((okx && okx.error) || '無資料') + '</div></div>';
                 }
                 var ls = okx.ls;
                 if (ls) {
                     var w = ls.trend === 'up' ? '▲ 做多的人變多' : ls.trend === 'down' ? '▼ 做多的人變少' : '— 差不多';
-                    h += '<div class="tile"><div class="t-label">多空人數比（OKX 15m）</div>' +
+                    h += '<div class="tile"><div class="t-label">多空人數比（15m）</div>' +
                          '<div class="t-val ' + (ls.trend === 'up' ? 'long' : ls.trend === 'down' ? 'short' : 'none') + '"><span class="mono">' + ls.now.toFixed(2) + '</span> ' + w + '</div>' +
                          spark(ls.series, ls.trend) + '<div class="t-sub">1 小時前 <b class="mono">' + ls.before.toFixed(2) + '</b>・線是近 6 小時</div></div>';
                 }
                 var c = okx.cvd;
                 if (c) {
                     var w2 = c.trend === 'up' ? '▲ 買方在推' : c.trend === 'down' ? '▼ 賣方在推' : '— 買賣差不多';
-                    h += '<div class="tile"><div class="t-label">CVD（OKX 15m）</div>' +
+                    h += '<div class="tile"><div class="t-label">CVD（15m）</div>' +
                          '<div class="t-val ' + (c.trend === 'up' ? 'long' : c.trend === 'down' ? 'short' : 'none') + '">' + w2 + '</div>' +
                          spark(c.series, c.trend) + '<div class="t-sub">近 1 小時淨買 <b class="mono">' + fmtUsd(c.delta_1h) + '</b>・線是近 6 小時</div></div>';
                 }
@@ -1522,6 +2112,7 @@
                         '<button class="lk-btn" id="lkClose">關閉</button>' +
                     '</div>' +
                 '</div>' + openHtml + tiles +
+                '<div class="ds-wrap">' + dsFullHtml(r.data_sop, null, '數據 SOP 分析｜' + r.base) + '</div>' +
                 '<div class="score-pair">' + lkScoreCol('long', r.score_long) + lkScoreCol('short', r.score_short) + '</div>' +
                 '<div class="lk-note">這是「如果現在進場」的試算，不是訊號，也不會被記錄或發通知。' +
                     (r.incomplete ? '　⚠️ 部分資料抓不到，分數可能偏低。' : '') +
