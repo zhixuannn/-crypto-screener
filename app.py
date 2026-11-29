@@ -24,6 +24,7 @@ import binance_data
 import snapshot
 import liquidity
 import push
+import data_sop
 import json
 import hmac
 import re
@@ -798,12 +799,12 @@ def api_signal_snapshot(signal_id):
 
 @app.route('/api/signal/<int:signal_id>/data_sop')
 def api_signal_data_sop(signal_id):
-    """這筆訊號當下的完整數據 SOP 分析。"""
+    """這筆訊號當下的完整數據分析。"""
     row = database.get_signal(signal_id)
     if not row:
         return jsonify({'ok': False, 'error': 'not found'}), 404
     try:
-        a = json.loads(row.get('data_sop') or 'null')
+        a = data_sop.rescore(json.loads(row.get('data_sop') or 'null'))
     except Exception:
         a = None
     return jsonify({'ok': True, 'direction': row.get('direction'), 'analysis': a})
@@ -1039,6 +1040,7 @@ threading.Thread(target=_startup_binance_check, daemon=True).start()
 # 數據流（視覺篩選器）：背景每 5 分鐘更新各幣的 OI／價格變化
 import flow
 threading.Thread(target=flow.loop, daemon=True, name='flow').start()
+threading.Thread(target=database.rebrief_old, daemon=True).start()   # 舊數據紀錄改用計分制
 
 if __name__ == '__main__':
     scan_market()
