@@ -581,7 +581,8 @@
             <button class="nav-item" data-page="stats"><span class="ico">▤</span>統計</button>
             <button class="nav-item" data-page="flow"><span class="ico">◎</span>數據流</button>
             <button class="nav-item" data-page="settings"><span class="ico">⚙</span>設定</button>
-            {% if show_journal %}<a class="nav-item journal-link" href="/journal/"><span class="ico">✎</span>交易日誌</a>{% endif %}
+            {% if show_journal %}<a class="nav-item journal-link" href="/journal/"><span class="ico">✎</span>交易日誌</a>
+            <a class="nav-item journal-link" href="/bot"><span class="ico">⚡</span>自動下單</a>{% endif %}
         </div>
     </div>
 
@@ -887,6 +888,13 @@
                         </div>
                         <span class="set-hint">選「含數據」的話，新訊號要等數據抓完（大約晚 10～30 秒）才會通知</span>
                     </div>
+                    {% if show_journal %}
+                    <div class="set-block">
+                        <h3>自動下單（只有你）</h3>
+                        <div class="chips"><label class="chip"><input type="checkbox" data-pref="bot">下單確認</label></div>
+                        <span class="set-hint">打開後，這台會收到「要下單嗎？」的推播（BingX 模擬盤）。<a href="/bot" style="color:var(--accent)">打開自動下單頁 ›</a></span>
+                    </div>
+                    {% endif %}
                 </div>
                 <div class="push-actions">
                     <button type="button" class="ghost-btn" id="pushSave" disabled>儲存通知設定</button>
@@ -1075,7 +1083,8 @@
                 'close': box.querySelector('[data-pref="close"]').checked,
                 strategies: picked('data-pstrat'), timeframes: picked('data-tfp'),
                 min_score: isNaN(ms) ? 0 : Math.max(0, Math.min(100, ms)),
-                score_mode: (box.querySelector('input[name="pushSmode"]:checked') || {}).value === 'mix' ? 'mix' : 'orig'
+                score_mode: (box.querySelector('input[name="pushSmode"]:checked') || {}).value === 'mix' ? 'mix' : 'orig',
+                bot: !!(box.querySelector('[data-pref="bot"]') || {}).checked
             };
         }
         function pushPrefsToUI(p) {
@@ -1090,6 +1099,8 @@
             document.getElementById('pushMinScore').value = p.min_score || 0;
             var sm = box.querySelector('input[name="pushSmode"][value="' + (p.score_mode === 'mix' ? 'mix' : 'orig') + '"]');
             if (sm) sm.checked = true;
+            var bt = box.querySelector('[data-pref="bot"]');
+            if (bt) bt.checked = !!p.bot;
         }
         function pushMsg(text, cls) {
             var el = document.getElementById('pushMsg');
