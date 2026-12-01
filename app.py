@@ -207,7 +207,7 @@ def _push_new(strategy, symbol, signal, timeframe, score=None):
         sc = (score or {}).get('total') if isinstance(score, dict) else None
         title = f'{tf_label(timeframe, strategy)}｜{base} {side}' + (f'（{sc} 分）' if sc is not None else '')
         body = f'進場 {_px(signal.entry_price)}　止損 {_px(signal.sl_price)}　止盈 {_px(signal.tp_price)}'
-        push.notify('new', strategy, timeframe, sc, title, body)
+        push.notify('new', strategy, timeframe, sc, title, body, phase='orig' if strategy == 'xuan' else None)
     except Exception as e:
         logger.warning(f'[推播] 新訊號通知失敗: {e}')
 
@@ -268,9 +268,11 @@ def check_open_signal(row: dict):
                 base = symbol.split('/')[0]
                 side = '做多' if direction == 'long' else '做空'
                 result = '已止盈 ✅ +1R' if hit_tp else '已止損 ❌ −1R'
+                mx = database.mix_for_row(row)
                 push.notify('close', row.get('strategy') or 'xuan', tf, row.get('total_score'),
                             f'{strategy_label}｜{base} {side} {result}',
-                            f'進場 {_px(row["entry_price"])} → 出場 {_px(exit_price)}')
+                            f'進場 {_px(row["entry_price"])} → 出場 {_px(exit_price)}',
+                            score_mix=mx['total'] if mx else None)
             except Exception as e:
                 logger.warning(f'[推播] 結單通知失敗: {e}')
             snapshot.capture_exit(row['id'], symbol, tf, row['candle_time'], closed_at)
@@ -499,6 +501,14 @@ def _prepare_signals(signals, now_ms):
             s['data_brief'] = json.loads(s['data_brief']) if s.get('data_brief') else None
         except Exception:
             s['data_brief'] = None
+        # 分數含數據（測試）
+        try:
+            b = s['data_brief']
+            ok = bool(b and not b.get('na') and 'v' in b)
+            votes = [{'k': v[0], 'name': v[1], 'pts': v[2], 'st': v[3], 'why': v[4]} for v in (b.get('v') or [])] if ok else []
+            s['mix'] = data_sop.mix_score(s.get('total_score'), s.get('score_max'), s['score_detail'], votes, s['direction'], ok)
+        except Exception:
+            s['mix'] = None
     return signals
 
 
