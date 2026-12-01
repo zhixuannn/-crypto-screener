@@ -54,6 +54,10 @@ def tv_uid(row: dict) -> str:
     return f"{row['received_at']}|{row['symbol']}|{row['strategy']}|{row['timeframe']}|{row['direction']}"
 
 
+def flow_uid(row: dict) -> str:
+    return f"{row['base']}|{row['ev']}|{row['ts']}"
+
+
 def _clean(row: dict) -> dict:
     d = dict(row)
     d.pop('id', None)   # 本機流水號不存，抓回來時讓 SQLite 自己重新編
@@ -67,7 +71,7 @@ def push(kind: str, rows: list):
     items = []
     for r in rows:
         r = dict(r)
-        uid = signal_uid(r) if kind == 'signal' else tv_uid(r)
+        uid = signal_uid(r) if kind == 'signal' else flow_uid(r) if kind == 'flow_event' else tv_uid(r)
         items.append({'kind': kind, 'uid': uid, 'data': _clean(r)})
     _ensure_worker()
     _q.put(items)
