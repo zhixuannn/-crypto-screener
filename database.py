@@ -6,6 +6,7 @@ import sqlite3
 import os
 import json
 import threading
+import time
 
 import cloud_backup
 import data_sop
@@ -114,12 +115,34 @@ def init_db():
             )
         ''')
 
+        # 數據流：幣進入主力建倉區／某個象限的紀錄，24 小時後回頭算漲跌
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS flow_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                base TEXT NOT NULL,
+                ev TEXT NOT NULL,
+                ts INTEGER NOT NULL,
+                price REAL,
+                oi4 REAL,
+                px4 REAL,
+                done INTEGER NOT NULL DEFAULT 0,
+                end_pct REAL,
+                max_pct REAL,
+                min_pct REAL,
+                mkt_pct REAL,
+                done_at INTEGER,
+                UNIQUE(base, ev, ts)
+            )
+        ''')
+
         # 索引：讓『查未平倉、查統計、查重複』不用整張表掃，資料多了也快
         for idx_sql in (
             'CREATE INDEX IF NOT EXISTS idx_sig_strategy_status ON signals(strategy, status, detected_at)',
             'CREATE INDEX IF NOT EXISTS idx_sig_open_lookup ON signals(symbol, strategy, timeframe, status)',
             'CREATE INDEX IF NOT EXISTS idx_sig_detected ON signals(detected_at)',
             'CREATE INDEX IF NOT EXISTS idx_tv_received ON tv_alerts(received_at)',
+            'CREATE INDEX IF NOT EXISTS idx_flow_ev ON flow_events(base, ev, ts)',
+            'CREATE INDEX IF NOT EXISTS idx_flow_done ON flow_events(done, ts)',
         ):
             conn.execute(idx_sql)
         try:   # 從雲端抓回 TV 警報時用來避免重複
@@ -1012,4 +1035,97 @@ def restore_from_cloud() -> dict:
             added_t += cur.rowcount
         conn.commit()
         conn.close()
-    return {'enabled': True, 'signals': len(sigs), 'tv_alerts': len(tvs), 'added_signals': added_s, 'added_tv_alerts': added_t}
+    added_f = _restore_flow_events()
+    return {'enabled': True, 'signals': len(sigs), 'tv_alerts': len(tvs), 'added_signals': added_s, 'added_tv_alerts': added_t,
+            'flow_events': added_f}
+
+
+def _restore_flow_events():
+    """數據流的出現紀錄也從雲端抓回來（失敗不影響訊號紀錄）。"""
+    try:
+        evs = cloud_backup.fetch_all('flow_event')
+    except Exception as e:
+        logger.warning(f'[數據流] 雲端紀錄抓回失敗: {e}')
+        return None
+    added = 0
+    with _lock:
+        conn = get_connection()
+        cols = [r[1] for r in conn.execute('PRAGMA table_info(flow_events)') if r[1] != 'id']
+        for d in evs:
+            cs = [c for c in cols if c in d]
+            cur = conn.execute(f'INSERT OR IGNORE INTO flow_events ({",".join(cs)}) VALUES ({",".join("?" * len(cs))})',
+                               [d[c] for c in cs])
+            added += cur.rowcount
+            if not cur.rowcount and d.get('done'):
+                conn.execute('UPDATE flow_events SET done = 1, end_pct = ?, max_pct = ?, min_pct = ?, mkt_pct = ?, done_at = ? '
+                             'WHERE base = ? AND ev = ? AND ts = ? AND done = 0',
+                             (d.get('end_pct'), d.get('max_pct'), d.get('min_pct'), d.get('mkt_pct'), d.get('done_at'),
+                              d['base'], d['ev'], d['ts']))
+        conn.commit()
+        conn.close()
+    return added
+
+
+# ---------------------------------------------------------------- 數據流：幣出現後 24 小時的表現
+FLOW_COOLDOWN_MS = 24 * 3600 * 1000
+FLOW_EVS = ('zone', 'Q1', 'Q2', 'Q3', 'Q4')
+
+
+def add_flow_event(base, ev, ts, price, oi4, px4) -> bool:
+    """記一筆「幣進入主力建倉區／某個象限」。同一個幣同一種情況 24 小時內只記一次。"""
+    with _lock:
+        conn = get_connection()
+        hit = conn.execute('SELECT 1 FROM flow_events WHERE base = ? AND ev = ? AND ts > ? LIMIT 1',
+                           (base, ev, ts - FLOW_COOLDOWN_MS)).fetchone()
+        if hit:
+            conn.close()
+            return False
+        conn.execute('INSERT OR IGNORE INTO flow_events (base, ev, ts, price, oi4, px4) VALUES (?, ?, ?, ?, ?, ?)',
+                     (base, ev, ts, price, oi4, px4))
+        conn.commit()
+        row = conn.execute('SELECT * FROM flow_events WHERE base = ? AND ev = ? AND ts = ?', (base, ev, ts)).fetchone()
+        conn.close()
+    if row:
+        cloud_backup.push('flow_event', [dict(row)])
+    return True
+
+
+def flow_pending(before_ts: int, limit: int = 15) -> list:
+    with _lock:
+        conn = get_connection()
+        rows = conn.execute('SELECT * FROM flow_events WHERE done = 0 AND ts <= ? ORDER BY ts LIMIT ?', (before_ts, limit)).fetchall()
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def finish_flow_event(eid, end_pct, max_pct, min_pct, mkt_pct):
+    now = int(time.time() * 1000)
+    with _lock:
+        conn = get_connection()
+        conn.execute('UPDATE flow_events SET done = 1, end_pct = ?, max_pct = ?, min_pct = ?, mkt_pct = ?, done_at = ? WHERE id = ?',
+                     (end_pct, max_pct, min_pct, mkt_pct, now, eid))
+        conn.commit()
+        row = conn.execute('SELECT * FROM flow_events WHERE id = ?', (eid,)).fetchone()
+        conn.close()
+    if row:
+        cloud_backup.push('flow_event', [dict(row)])
+
+
+def flow_events_report(limit: int = 300) -> dict:
+    """總表（每種情況一列）＋最近紀錄。"""
+    with _lock:
+        conn = get_connection()
+        rows = [dict(r) for r in conn.execute('SELECT * FROM flow_events ORDER BY ts DESC').fetchall()]
+        conn.close()
+    summ = []
+    for ev in FLOW_EVS:
+        rs = [r for r in rows if r['ev'] == ev]
+        dn = [r for r in rs if r['done'] and r['end_pct'] is not None]
+        mk = [r for r in dn if r['mkt_pct'] is not None]
+        avg = lambda xs: round(sum(xs) / len(xs), 3) if xs else None
+        summ.append({'ev': ev, 'done': len(dn), 'pending': len(rs) - len([r for r in rs if r['done']]),
+                     'up_rate': round(sum(1 for r in dn if r['end_pct'] > 0) / len(dn) * 100, 1) if dn else None,
+                     'avg_end': avg([r['end_pct'] for r in dn]), 'avg_max': avg([r['max_pct'] for r in dn if r['max_pct'] is not None]),
+                     'avg_min': avg([r['min_pct'] for r in dn if r['min_pct'] is not None]),
+                     'avg_mkt': avg([r['mkt_pct'] for r in mk]), 'excess': avg([r['end_pct'] - r['mkt_pct'] for r in mk])})
+    return {'summary': summ, 'recent': rows[:limit]}
