@@ -27,7 +27,7 @@ _file_cache = {'mtime': None, 'data': None}
 
 
 def _one(base: str):
-    obase, _ = data_sop.okx_base(base)
+    obase, mult = data_sop.okx_base(base)
     inst = f'{obase}-USDT-SWAP'
     cut = int(time.time() * 1000) // data_sop.BAR_MS * data_sop.BAR_MS
     cs = data_sop._get('/api/v5/market/candles', {'instId': inst, 'bar': '15m', 'limit': '98'})
@@ -45,6 +45,8 @@ def _one(base: str):
             out[key] = {'oi': round((ois[a] - ois[b]) / ois[b] * 100, 3) if ois[b] else None,
                         'px': round((closes[a] - closes[b]) / closes[b] * 100, 3) if closes[b] else None}
     out['oi_usd'] = ois[times[-1]]
+    out['price'] = closes[times[-1]] * mult      # 換回 BingX 的價格（1000PEPE 之類）
+    out['bar'] = times[-1]                        # 最後一根已收盤 K 棒的開盤時間
     return out
 
 
@@ -69,6 +71,14 @@ def refresh():
                     coins.append(r)
             except Exception as e:
                 logger.debug(f'[數據流] {b} 跳過: {e}')
+        try:
+            _track(coins)
+        except Exception as e:
+            logger.warning(f'[數據流] 出現紀錄失敗: {e}')
+        try:
+            _complete(coins)
+        except Exception as e:
+            logger.warning(f'[數據流] 24 小時結算失敗: {e}')
         with _lock:
             _state['coins'] = coins
             _state['updated_at'] = int(time.time() * 1000)
@@ -85,6 +95,72 @@ def refresh():
     finally:
         with _lock:
             _state['running'] = False
+
+
+# ---------------------------------------------------------------- 幣出現後 24 小時的表現
+EV_OI_MIN, EV_PX_MIN = 1.0, 0.5     # 象限：OI 變化 ≥1%、價格變化 ≥0.5% 才算「進入」（0 附近跳來跳去不算）
+DAY_MS = 24 * 3600 * 1000
+_prev = {}                          # 幣 → {'zone': 上次在不在建倉區, 'q': 上次明確的象限}
+
+
+def _quad(o, p):
+    return 'Q1' if o >= 0 and p >= 0 else 'Q2' if o < 0 and p >= 0 else 'Q3' if o < 0 else 'Q4'
+
+
+def _track(coins):
+    """用 4H 數據看：剛進入主力建倉區、或從別的象限換進來的幣，記一筆。開機後第一次只記住狀態、不記錄。"""
+    n = 0
+    for c in coins:
+        w = c.get('4h') or {}
+        o, p = w.get('oi'), w.get('px')
+        if o is None or p is None or not c.get('price') or not c.get('bar'):
+            continue
+        base = c['base']
+        zone = o >= data_sop.ZONE_OI and abs(p) <= data_sop.ZONE_PX
+        q = _quad(o, p) if abs(o) >= EV_OI_MIN and abs(p) >= EV_PX_MIN else None
+        pv = _prev.get(base)
+        ts = c['bar'] + data_sop.BAR_MS          # 出現時間＝那根 K 棒收盤
+        if pv is not None:
+            evs = []
+            if zone and not pv['zone']:
+                evs.append('zone')
+            if q and q != pv['q']:
+                evs.append(q)
+            for ev in evs:
+                if database.add_flow_event(base, ev, ts, c['price'], o, p):
+                    n += 1
+        _prev[base] = {'zone': zone, 'q': q or (pv['q'] if pv else None)}
+    if n:
+        logger.info(f'[數據流] 新增出現紀錄 {n} 筆')
+
+
+def _complete(coins):
+    """滿 24 小時的紀錄：抓那 24 小時的 15 分 K，算 24H 後漲跌、中間最高、中間最低；同期大盤＝現在所有幣 24H 漲跌的平均。"""
+    now = int(time.time() * 1000)
+    pend = database.flow_pending(now - DAY_MS - 60_000)
+    if not pend:
+        return
+    mk = [c['24h']['px'] for c in coins if (c.get('24h') or {}).get('px') is not None]
+    mkt = round(sum(mk) / len(mk), 3) if mk else None
+    for e in pend:
+        try:
+            obase, mult = data_sop.okx_base(e['base'])
+            end_t = e['ts'] + DAY_MS
+            cs = data_sop._get('/api/v5/market/history-candles',
+                               {'instId': f'{obase}-USDT-SWAP', 'bar': '15m', 'after': str(end_t), 'limit': '100'})
+            bars = sorted((int(x[0]), float(x[2]), float(x[3]), float(x[4])) for x in cs if e['ts'] <= int(x[0]) < end_t)
+            late = now - end_t > 2 * 3600 * 1000
+            if len(bars) < 90 and not late:
+                continue                                  # 資料還不齊，下次再試
+            if not bars or not e['price']:
+                database.finish_flow_event(e['id'], None, None, None, None)
+                continue
+            ref = e['price'] / mult
+            pct = lambda v: round((v - ref) / ref * 100, 3)
+            database.finish_flow_event(e['id'], pct(bars[-1][3]), pct(max(b[1] for b in bars)), pct(min(b[2] for b in bars)),
+                                       mkt if not late else None)    # 太晚才結算（網站停過），同期大盤就不準了，不填
+        except Exception as ex:
+            logger.debug(f"[數據流] {e['base']} 結算跳過: {ex}")
 
 
 def loop(first_delay=90):
