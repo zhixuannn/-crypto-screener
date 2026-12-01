@@ -918,6 +918,16 @@ def api_flow():
     return jsonify(flow.get())
 
 
+@app.route('/api/flow/events')
+def api_flow_events():
+    """數據流：幣進入主力建倉區／某個象限後 24 小時的表現（總表＋最近紀錄），附現在價格算「目前漲跌」。"""
+    import flow
+    rep = database.flow_events_report(300)
+    rep['now'] = {c['base']: c.get('price') for c in flow.get().get('coins') or [] if c.get('price')}
+    rep['ok'] = True
+    return jsonify(rep)
+
+
 @app.route('/chart/<path:symbol>')
 def chart(symbol):
     tv_symbol = database.symbol_to_tradingview(symbol)
