@@ -61,6 +61,11 @@ def _derive(r: dict) -> dict:
         'score': r['total_score'] if (r['score_max'] or 0) == 100 else None,
         'bias_done': bool(r['warning'] and '偏見已完成' in r['warning']),
     }
+    wt = database.warn_types(r['warning'])
+    row['warns'] = wt
+    row['warn_n'] = len(wt)
+    row['has_warn'] = bool(wt)
+    row['warn_combo'] = '+'.join(wt) if wt else 'none'
     row['score_bucket'] = _score_bucket(row['score'])
 
     # 紅綠燈：幾顆跟訊號同方向
@@ -142,7 +147,7 @@ def load_rows(max_age=60) -> list:
 # ---------------------------------------------------------------- 篩選
 LIST_KEYS = ('strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'bias_d', 'bias_4h', 'bias_1h',
              'data_rel', 'data_strength', 'oi', 'cvd', 'ls', 'funding', 'quad4h')
-BOOL_KEYS = ('bias_done', 'zone4h')
+BOOL_KEYS = ('bias_done', 'zone4h', 'has_warn')
 
 
 def apply_filters(rows: list, f: dict) -> list:
@@ -169,8 +174,12 @@ def apply_filters(rows: list, f: dict) -> list:
             continue
         if f.get('date_to') and r['date'] > f['date_to']:
             continue
+        inc, exc = f.get('warn_inc') or [], f.get('warn_exc') or []
+        if any(w not in r['warns'] for w in inc) or any(w in r['warns'] for w in exc):
+            continue
         for k, col, cmp in (('score_min', 'score', 'ge'), ('score_max', 'score', 'le'),
-                            ('lights_min', 'lights', 'ge'), ('lights_max', 'lights', 'le')):
+                            ('lights_min', 'lights', 'ge'), ('lights_max', 'lights', 'le'),
+                            ('warn_n_min', 'warn_n', 'ge'), ('warn_n_max', 'warn_n', 'le')):
             v = f.get(k)
             if v is None or v == '':
                 continue
@@ -234,9 +243,11 @@ GROUP_LABELS = {
     'ls': {'with': '多空比有利', 'against': '多空比不利', 'neutral': '多空比中性'},
     'funding': {'pos': '資金費率正', 'neg': '資金費率負', 'zero': '資金費率 0'},
     'zone4h': {True: '在主力建倉區', False: '不在'},
+    'has_warn': {True: '有警示', False: '沒有警示'},
 }
 GROUP_KEYS = ('dir', 'tf', 'strategy', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'lights', 'bias_d', 'bias_4h',
-              'bias_1h', 'bias_done', 'data_rel', 'data_strength', 'oi', 'cvd', 'ls', 'funding', 'quad4h', 'zone4h')
+              'bias_1h', 'bias_done', 'has_warn', 'warn_n', 'warn_combo', 'data_rel', 'data_strength', 'oi', 'cvd', 'ls',
+              'funding', 'quad4h', 'zone4h')
 
 
 def group_by(rows: list, key: str) -> list:
@@ -254,9 +265,14 @@ def group_by(rows: list, key: str) -> list:
         s = summarize(rs, curve=False)
         lab = labels.get(v)
         if lab is None:
-            lab = f'{v:02d}點' if key == 'hour' else f'{v} 顆順勢' if key == 'lights' else str(v)
+            if key == 'warn_combo':
+                lab = '沒有警示' if v == 'none' else '＋'.join(database.WARN_NAME.get(x, x) for x in v.split('+'))
+            elif key == 'warn_n':
+                lab = '沒有警示' if v == 0 else f'{v} 個警示'
+            else:
+                lab = f'{v:02d}點' if key == 'hour' else f'{v} 顆順勢' if key == 'lights' else str(v)
         out.append({'value': v, 'label': lab, 'n': s['n'], 'win_rate': s['win_rate'], 'total_r': s['total_r'], 'avg_r': s['avg_r']})
-    if key in ('hour', 'weekday', 'lights'):
+    if key in ('hour', 'weekday', 'lights', 'warn_n'):
         out.sort(key=lambda x: x['value'])
     else:
         out.sort(key=lambda x: -x['n'])
@@ -274,7 +290,7 @@ def query(filters: dict, group: str = None, trades: int = 0) -> dict:
         res['group'] = group
     if trades:
         keep = ('id', 'symbol', 'strategy', 'tf', 'dir', 'win', 'r', 'candle_time', 'closed_at', 'sess', 'score', 'lights',
-                'bias_done', 'data_rel', 'data_strength', 'hold_min')
+                'bias_done', 'warns', 'data_rel', 'data_strength', 'hold_min')
         res['trades'] = [{k: r.get(k) for k in keep} for r in sorted(sel, key=lambda x: -(x['candle_time'] or 0))[:trades]]
     return res
 
@@ -297,14 +313,16 @@ FILTER_DOC = """篩選條件（filters，全部可省略；陣列＝其中之一
 - sess: ["A"(8-12),"M"(12-16),"D"(16-20),"X"(20-24),"N"(0-8)]　weekday: [0=週一 … 6=週日]　hour: [0-23]
 - score_min / score_max: 3+1 分數（滿分 100）　score_bucket: ["70-100","50-69","30-49","0-29"]
 - lights_min / lights_max: 紅綠燈 5 顆裡跟訊號同方向幾顆（0-5）
-- bias_done: true＝有「偏見已完成，要注意」警示，false＝沒有
+- 警示 ⚠（一筆可能有好幾種）：種類代號 done＝偏見已完成、daily＝日線偏見逆勢、h4last＝4H 最後 1 小時（回調段）、other＝其他舊版警示
+  has_warn: true 有任何警示／false 沒有　warn_inc: [代號…] 必須都有　warn_exc: [代號…] 一個都不能有
+  warn_n_min / warn_n_max: 警示數量　bias_done: true/false（＝warn_inc ["done"] / warn_exc ["done"]）
 - bias_d / bias_4h / bias_1h: ["with"順勢,"against"逆勢,"none"無偏見]
 - data_rel: ["support"數據支持,"oppose"數據反方向,"none"數據無偏見,"na"抓不到]　data_strength: ["strong","weak"]
 - oi: ["rising","flat","falling"]　cvd: ["sell_absorb","buy_absorb","sell_exhaust","buy_exhaust","none"]
 - ls: ["with"多空比對訊號有利,"against"不利,"neutral"]　funding: ["pos","neg","zero"]
 - quad4h: ["Q1","Q2","Q3","Q4"]　zone4h: true/false（4H 主力建倉區）
 group_by（可省略）：dir, tf, strategy, symbol, sess, weekday, hour, score_bucket, lights, bias_d, bias_4h, bias_1h, bias_done,
-data_rel, data_strength, oi, cvd, ls, funding, quad4h, zone4h"""
+has_warn, warn_n（警示數量）, warn_combo（警示種類組合）, data_rel, data_strength, oi, cvd, ls, funding, quad4h, zone4h"""
 
 SYSTEM = f"""你是交易績效分析助理，幫使用者看自己網站記錄的交易訊號績效。一律用繁體中文、口氣親切，用小學生也聽得懂的白話。
 每一筆訊號：止盈＝贏（大多 +1R），止損＝輸（-1R）。R 是以停損距離為 1 的盈虧單位。
