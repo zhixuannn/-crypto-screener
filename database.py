@@ -633,7 +633,9 @@ def _extra_stats(rows) -> dict:
     hold = {'win': {}, 'loss': {}}
     hold_min = {'win': [], 'loss': []}
     rel = {}
-    oi_state, cvd_type, ls_read, funding = {}, {}, {}, {}
+    oi_state, ls_read, funding = {}, {}, {}
+    cvd_type = {'new': {}, 'old': {}}     # 背離分新規則（左右 4 根）、舊規則（左右 2 根）
+    cvd_align = {'new': {}, 'old': {}}    # 背離跟訊號同方向／反方向／沒背離
     cvd_tr = {}
     quad = {'1h': {}, '4h': {}, '24h': {}}
     zone = {'1h': {}, '4h': {}, '24h': {}}
@@ -739,7 +741,9 @@ def _extra_stats(rows) -> dict:
         rel.setdefault(rk + ('_' + (a.get('strength') or 'weak') if b else ''), _G()).add(win, rm)
         _dir_add(oi_state, (a.get('oi') or {}).get('state') or 'na', d, win, rm)
         c = (a.get('cvd') or {}).get('contract')
-        _dir_add(cvd_type, c['key'] if c else 'none', d, win, rm)
+        dvk = 'new' if data_sop.div_ver(a) >= 2 else 'old'
+        _dir_add(cvd_type[dvk], c['key'] if c else 'none', d, win, rm)
+        cvd_align[dvk].setdefault('none' if not c else ('same' if c.get('dir') == d else 'opp'), _G()).add(win, rm)
         ctk = (a.get('cvd_trend') or {}).get('key')
         if ctk:
             _dir_add(cvd_tr, ctk, d, win, rm)
@@ -807,8 +811,12 @@ def _extra_stats(rows) -> dict:
         },
         'data_rel': [rel[k].out(lab) for k, lab in rel_order if k in rel],
         'oi_state': _dir_table(oi_state, [('rising', 'OI 持續上升'), ('flat', 'OI 沒什麼變化'), ('falling', 'OI 下降'), ('na', '無資料')]),
-        'cvd_type': _dir_table(cvd_type, [('sell_absorb', '賣單被吸收（偏多）'), ('buy_absorb', '買單被吸收（偏空）'),
-                                          ('sell_exhaust', '賣方疲乏（偏多）'), ('buy_exhaust', '買方疲乏（偏空）'), ('none', '沒有背離')]),
+        'cvd_type': {v: _dir_table(cvd_type[v], [('sell_absorb', '賣單被吸收（偏多）'), ('buy_absorb', '買單被吸收（偏空）'),
+                                                 ('sell_exhaust', '賣方疲乏（偏多）'), ('buy_exhaust', '買方疲乏（偏空）'), ('none', '沒有背離')])
+                     for v in ('new', 'old')},
+        'cvd_align': {v: {k: (cvd_align[v][k].out() if k in cvd_align[v] else {'n': 0, 'win_rate': None, 'r': 0})
+                          for k in ('same', 'opp', 'none')} for v in ('new', 'old')},
+        'div_need': 30,
         'cvd_trend': _dir_table(cvd_tr, [('up_ok', '同步上漲（健康）'), ('down_ok', '同步下跌（健康）'), ('up_weak', '價漲、CVD 沒跟'),
                                          ('down_weak', '價跌、CVD 沒跟'), ('flat_sell_absorb', '橫盤、賣單被吸收'),
                                          ('flat_buy_absorb', '橫盤、買單被吸收'), ('none', '沒有明顯方向')]),
