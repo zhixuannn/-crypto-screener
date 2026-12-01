@@ -376,7 +376,8 @@ def set_data_sop(signal_id: int, analysis: dict):
     if analysis and analysis.get('ok'):
         t = analysis.get('text') or {}
         brief = {'b': analysis.get('bias'), 'st': analysis.get('strength'), 'p': analysis.get('score'),
-                 'h': t.get('head'), 's': t.get('short'), 'sc': analysis.get('spot_confirm')}
+                 'h': t.get('head'), 's': t.get('short'), 'sc': analysis.get('spot_confirm'), 'rv': analysis.get('rule'),
+                 'v': [[v.get('k'), v.get('name'), v.get('pts'), v.get('st') or '', v.get('why') or ''] for v in analysis.get('votes') or []]}
     elif analysis:
         brief = {'b': None, 'h': '數據無資料', 's': [analysis.get('error') or '抓不到'], 'na': True}
     with _lock:
@@ -391,12 +392,12 @@ def set_data_sop(signal_id: int, analysis: dict):
 
 
 def rebrief_old():
-    """把舊規則（只看 OI＋吸收背離）存下來的數據分析，改用計分制重算一次（開機跑一次）。"""
+    """把舊規則存下來的數據分析，改用目前的計分規則重算一次（開機跑一次；規則版本不一樣的才重算）。"""
     try:
         with _lock:
             conn = get_connection()
             rows = conn.execute("SELECT id, data_sop FROM signals WHERE data_sop IS NOT NULL "
-                                "AND (data_brief IS NULL OR data_brief NOT LIKE '%\"st\"%')").fetchall()
+                                "AND (data_brief IS NULL OR data_brief NOT LIKE ?)", (f'%"rv": {data_sop.RULE_VER}%',)).fetchall()
             conn.close()
         n = 0
         for r in rows:
@@ -404,7 +405,7 @@ def rebrief_old():
                 a = json.loads(r['data_sop'])
             except Exception:
                 continue
-            if a and a.get('ok') and 'votes' not in a:
+            if a and a.get('ok'):
                 set_data_sop(r['id'], data_sop.rescore(a))
                 n += 1
         if n:
@@ -612,6 +613,20 @@ def _score_label(ts, smax):
     return '70-100' if ts >= 70 else '50-69' if ts >= 50 else '30-49' if ts >= 30 else '0-29'
 
 
+def mix_for_row(r):
+    """一筆訊號的「分數含數據」（測試）。要有 3+1 新版分數（滿分 100）才算；沒有數據的，數據部分給中間分。"""
+    try:
+        if r['total_score'] is None or (r['score_max'] or 0) != 100:
+            return None
+        detail = json.loads(r['score_detail']) if r['score_detail'] else []
+        a = json.loads(r['data_sop']) if r['data_sop'] else None
+        ok = bool(a and a.get('ok'))
+        votes = data_sop.score_votes(a)['votes'] if ok else []
+        return data_sop.mix_score(r['total_score'], r['score_max'], detail, votes, r['direction'], ok)
+    except Exception:
+        return None
+
+
 def _extra_stats(rows) -> dict:
     ls = {'long': _G(), 'short': _G()}
     sess, hours, week = {}, {}, {}
@@ -619,6 +634,7 @@ def _extra_stats(rows) -> dict:
     hold_min = {'win': [], 'loss': []}
     rel = {}
     oi_state, cvd_type, ls_read, funding = {}, {}, {}, {}
+    cvd_tr = {}
     quad = {'1h': {}, '4h': {}, '24h': {}}
     zone = {'1h': {}, '4h': {}, '24h': {}}
     divdown = {}
@@ -626,6 +642,7 @@ def _extra_stats(rows) -> dict:
     score_x = {}
     bias_done = {}
     warn_any, warn_by, warn_n = {}, {k: {} for k, _ in WARN_TYPES}, {}
+    cmp_o, cmp_m = {}, {}
     mfe_loss, mae_win = {}, {}
     mfe_vals, mae_vals = [], []
     streak = {'win_max': 0, 'loss_max': 0, 'cur': 0, 'cur_type': None}
@@ -638,6 +655,12 @@ def _extra_stats(rows) -> dict:
         rm = _row_r_multiple(r)
         d = r['direction']
         ls.setdefault(d, _G()).add(win, rm)
+
+        # 分數含數據（測試）：跟原本的分數同一批單子比
+        mx = mix_for_row(r)
+        if mx is not None:
+            cmp_o.setdefault(_score_label(r['total_score'], r['score_max']), _G()).add(win, rm)
+            cmp_m.setdefault(_score_label(mx['total'], 100), _G()).add(win, rm)
 
         # 連勝連敗、最大回撤
         t = 'win' if win else 'loss'
@@ -706,7 +729,7 @@ def _extra_stats(rows) -> dict:
             rel.setdefault('na', _G()).add(win, rm)
             continue
         n_data += 1
-        if 'votes' not in a:             # 舊規則的紀錄改用計分制重算（只算分數，出錯就照舊）
+        if True:                         # 一律用目前的計分規則重算（只算分數，出錯就照舊）
             try:
                 a = {**a, **data_sop.score_votes(a)}
             except Exception:
@@ -717,6 +740,9 @@ def _extra_stats(rows) -> dict:
         _dir_add(oi_state, (a.get('oi') or {}).get('state') or 'na', d, win, rm)
         c = (a.get('cvd') or {}).get('contract')
         _dir_add(cvd_type, c['key'] if c else 'none', d, win, rm)
+        ctk = (a.get('cvd_trend') or {}).get('key')
+        if ctk:
+            _dir_add(cvd_tr, ctk, d, win, rm)
         lsr = a.get('ls') or {}
         _dir_add(ls_read, ('na' if lsr.get('now') is None else ('with' if lsr.get('favors') == d else 'against' if lsr.get('favors') else 'neutral')), d, win, rm)
         fr = a.get('funding')
@@ -765,6 +791,9 @@ def _extra_stats(rows) -> dict:
                  'loss': [{'label': lab, 'n': hold['loss'].get(lab, 0)} for _, lab in _HOLD],
                  'win_median': med(hold_min['win']), 'loss_median': med(hold_min['loss'])},
         'bias_done': [bias_done[k].out(k) for k in ('未完成', '已完成') if k in bias_done],
+        'score_cmp': [{'label': k, 'orig': cmp_o[k].out() if k in cmp_o else {'n': 0, 'win_rate': None, 'r': 0},
+                       'mix': cmp_m[k].out() if k in cmp_m else {'n': 0, 'win_rate': None, 'r': 0}}
+                      for k in ('70-100', '50-69', '30-49', '0-29') if k in cmp_o or k in cmp_m],
         'warn': [{'label': lab, 'with': g[True].out() if True in g else {'n': 0, 'win_rate': None, 'r': 0},
                   'without': g[False].out() if False in g else {'n': 0, 'win_rate': None, 'r': 0}}
                  for lab, g in [('任何一種警示', warn_any)] + [(WARN_NAME[k], warn_by[k]) for k, _ in WARN_TYPES]
@@ -780,6 +809,9 @@ def _extra_stats(rows) -> dict:
         'oi_state': _dir_table(oi_state, [('rising', 'OI 持續上升'), ('flat', 'OI 沒什麼變化'), ('falling', 'OI 下降'), ('na', '無資料')]),
         'cvd_type': _dir_table(cvd_type, [('sell_absorb', '賣單被吸收（偏多）'), ('buy_absorb', '買單被吸收（偏空）'),
                                           ('sell_exhaust', '賣方疲乏（偏多）'), ('buy_exhaust', '買方疲乏（偏空）'), ('none', '沒有背離')]),
+        'cvd_trend': _dir_table(cvd_tr, [('up_ok', '同步上漲（健康）'), ('down_ok', '同步下跌（健康）'), ('up_weak', '價漲、CVD 沒跟'),
+                                         ('down_weak', '價跌、CVD 沒跟'), ('flat_sell_absorb', '橫盤、賣單被吸收'),
+                                         ('flat_buy_absorb', '橫盤、買單被吸收'), ('none', '沒有明顯方向')]),
         'div_oi_down': _dir_table(divdown, [('yes', '有背離但 OI 下降'), ('no', '有背離、OI 沒下降')]),
         'ls_read': _dir_table(ls_read, [('with', '多空比對訊號有利'), ('neutral', '多空比中性'), ('against', '多空比對訊號不利'), ('na', '無資料')]),
         'funding': _dir_table(funding, [('pos', '資金費率正（多付空）'), ('neg', '資金費率負（空付多）'), ('zero', '資金費率 0'), ('na', '無資料')]),
@@ -813,7 +845,7 @@ def _row_r_multiple(r) -> float:
 def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, timeframe: str = None):
     # 只取算統計需要的欄位 (不抓很長的 score_detail 文字，比較快)
     query = ("SELECT id, symbol, direction, entry_price, sl_price, tp_price, status, total_score, score_max, lights, "
-             "candle_time, detected_at, closed_at, warning, data_sop, mfe_r, mae_r, timeframe "
+             "candle_time, detected_at, closed_at, warning, data_sop, mfe_r, mae_r, timeframe, score_detail "
              "FROM signals WHERE status IN ('tp_hit', 'sl_hit')")
     params = []
     if strategy:
