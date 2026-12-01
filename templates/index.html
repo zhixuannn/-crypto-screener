@@ -174,6 +174,24 @@
         .flow-tip { position: absolute; z-index: 5; pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.6; box-shadow: 0 8px 24px rgba(0,0,0,0.35); min-width: 150px; }
         .flow-tip b { font-size: 14px; }
         .coin-table-wrap { max-height: 520px; overflow: auto; }
+        #flowEvBox, #flowRankBox { min-width: 0; max-width: 100%; contain: inline-size; }
+        .fl-rank { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+        .fl-rank .coin-row { cursor: pointer; } .fl-rank td.lab { color: var(--accent); }
+        .fl-pill { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+        .fl-pill.zone { background: var(--gold-soft); color: var(--gold); } .fl-pill.Q1 { background: var(--long-soft); color: var(--long); }
+        .fl-pill.Q2 { background: var(--accent-soft); color: var(--accent); } .fl-pill.Q3 { background: var(--short-soft); color: var(--short); }
+        .fl-pill.Q4 { background: rgba(192,132,252,0.16); color: #C084FC; }
+        .fl-desc { font-size: 12.5px; color: var(--text-dim); margin-bottom: 10px; line-height: 1.6; }
+        .fl-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 8px; } .fl-sub b { font-size: 14px; }
+        .fl-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+        .fl-chips button { background: none; border: 1px solid var(--border); color: var(--text-dim); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; font-family: inherit; }
+        .fl-chips button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+        .fl-wait { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+        .fl-btn { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 8px; padding: 3px 10px; font-size: 12px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+        .fl-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+        .fl-kpi { background: var(--cell); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; } .fl-kpi span { display: block; font-size: 11.5px; color: var(--text-dim); } .fl-kpi b { font-family: 'JetBrains Mono', monospace; font-size: 15px; }
+        #flChart { width: 100%; height: 300px; display: block; }
+        @media (max-width: 760px) { .fl-rank { grid-template-columns: 1fr; } .fl-kpis { grid-template-columns: repeat(2, 1fr); } #flChart { height: 240px; } .fl-chips { margin-left: 0; } }
         .st-table td.nw { white-space: nowrap; }
         @media (max-width: 760px) { .section-head .sh-left { display: block; } .section-head .sh-left .count { display: block; margin: 4px 0 0; font-weight: 500; } #flowChart { height: 340px; } .flow-slider input { width: 120px; } .flow-upd { margin-left: 0; } }
 
@@ -774,6 +792,10 @@
             <div class="section-head"><span class="sh-left">主力建倉區<span class="count" id="flowZoneCount"></span></span></div>
             <div class="panel" id="flowZoneBox"><div class="empty">載入中…</div></div>
             <div class="lk-note">先在這裡找 OI 上升、價格還沒動的幣，點它去查幣看完整的數據分析。每 5 分鐘更新。</div>
+            <div class="section-head"><span class="sh-left">漲跌幅排行<span class="count" id="flowRankNote"></span></span></div>
+            <div class="panel" id="flowRankBox"><div class="empty">載入中…</div></div>
+            <div class="section-head"><span class="sh-left">幣出現後 24 小時的表現<span class="count">依 4H 數據記錄・每 5 分鐘檢查・同一個幣同一種情況 24 小時只記一次</span></span></div>
+            <div class="panel" id="flowEvBox"><div class="empty">載入中…</div></div>
         </div>
 
         <div id="pageSettings" style="display: none;">
@@ -1771,17 +1793,17 @@
         }
         document.getElementById('flowWinBar').addEventListener('click', function(e) {
             var b = e.target.closest('[data-fw]'); if (!b) return;
-            flowState.win = b.getAttribute('data-fw'); flowSave(); flowSyncCtrl(); flowRender();
+            flowState.win = b.getAttribute('data-fw'); flowSave(); flowSyncCtrl(); flowRender(); flowRank();
         });
         document.getElementById('flowOi').addEventListener('input', function() { flowState.oi = +this.value; flowSave(); flowSyncCtrl(); flowRender(); });
         document.getElementById('flowPx').addEventListener('input', function() { flowState.px = +this.value; flowSave(); flowSyncCtrl(); flowRender(); });
         function flowLoad() {
-            fetch('/api/flow').then(function(r) { return r.json(); }).then(function(j) { flowState.data = j; flowRender(); })
+            fetch('/api/flow').then(function(r) { return r.json(); }).then(function(j) { flowState.data = j; flowRender(); flowRank(); })
                 .catch(function() { document.getElementById('flowUpd').textContent = '載入失敗，稍後自動重試'; });
         }
         function flowOpen() {
-            flowSyncCtrl(); flowLoad();
-            if (!flowState.timer) flowState.timer = setInterval(flowLoad, 60000);
+            flowSyncCtrl(); flowLoad(); flowEvLoad();
+            if (!flowState.timer) flowState.timer = setInterval(function() { flowLoad(); flowEvLoad(); }, 60000);
         }
         function flowClose() {
             if (flowState.timer) { clearInterval(flowState.timer); flowState.timer = null; }
@@ -1878,6 +1900,149 @@
                 }).join('') + '</tbody></table></div>';
             var rows = zb.querySelectorAll('[data-fb]');
             for (var m = 0; m < rows.length; m++) rows[m].addEventListener('click', function() { flowGoLookup(this.getAttribute('data-fb')); });
+        }
+        // ---- 漲跌幅排行（跟著 1H／4H／24H）
+        function flowRank() {
+            var d = flowState.data, box = document.getElementById('flowRankBox');
+            if (!d || !box) return;
+            var w = flowState.win;
+            var pts = (d.coins || []).filter(function(c) { return c[w] && c[w].px != null; }).map(function(c) { return { base: c.base, px: c[w].px, oi: c[w].oi }; });
+            document.getElementById('flowRankNote').textContent = w.toUpperCase() + '・點幣名去查幣';
+            if (!pts.length) { box.innerHTML = '<div class="empty">資料準備中…</div>'; return; }
+            var up = pts.filter(function(p) { return p.px > 0; }).sort(function(a, b) { return b.px - a.px; }).slice(0, 10);
+            var dn = pts.filter(function(p) { return p.px < 0; }).sort(function(a, b) { return a.px - b.px; }).slice(0, 10);
+            var tb = function(list, head) {
+                if (!list.length) return '<div class="empty">沒有' + head + '的幣</div>';
+                return '<div class="st-scroll"><table class="st-table"><thead><tr><th>#</th><th>' + head + '</th><th>價格</th><th>OI</th></tr></thead><tbody>' +
+                    list.map(function(p, i) {
+                        return '<tr class="coin-row" data-fb="' + escapeHtml(p.base) + '"><td style="color:var(--text-dim)">' + (i + 1) + '</td><td class="lab">' + escapeHtml(p.base) + '</td>' +
+                               '<td class="mono ' + (p.px >= 0 ? 'pos-text' : 'neg-text') + '">' + fpct(p.px) + '</td>' +
+                               '<td class="mono ' + (p.oi == null ? '' : p.oi >= 0 ? 'pos-text' : 'neg-text') + '">' + (p.oi == null ? '—' : fpct(p.oi)) + '</td></tr>';
+                    }).join('') + '</tbody></table></div>';
+            };
+            box.innerHTML = '<div class="fl-rank">' + tb(up, '漲最多') + tb(dn, '跌最多') + '</div>';
+            box.querySelectorAll('[data-fb]').forEach(function(r) { r.addEventListener('click', function() { flowGoLookup(this.getAttribute('data-fb')); }); });
+        }
+
+        // ---- 幣出現後 24 小時的表現
+        var FL_EV = { zone: '主力建倉區', Q1: 'Q1 多頭建倉', Q2: 'Q2 空頭平倉', Q3: 'Q3 多頭平倉', Q4: 'Q4 空頭建倉' };
+        var FL_EV_HINT = { zone: '', Q1: '（OI↑ 價↑）', Q2: '（OI↓ 價↑）', Q3: '（OI↓ 價↓）', Q4: '（OI↑ 價↓）' };
+        flowState.ev = null; flowState.evf = 'all';
+        function flowEvLoad() {
+            fetch('/api/flow/events').then(function(r) { return r.json(); }).then(function(j) { flowState.ev = j; flowEvRender(); })
+                .catch(function() { var b = document.getElementById('flowEvBox'); if (b && !flowState.ev) b.innerHTML = '<div class="empty">載入失敗，稍後自動重試</div>'; });
+        }
+        function flPct(v, bold) {
+            if (v == null) return '<span style="color:var(--text-dim)">—</span>';
+            var t = (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
+            return '<span class="mono ' + (v > 0 ? 'pos-text' : v < 0 ? 'neg-text' : '') + '">' + (bold ? '<b>' + t + '</b>' : t) + '</span>';
+        }
+        function flPill(ev) { return '<span class="fl-pill ' + ev + '">' + FL_EV[ev] + '</span>'; }
+        function flowEvRender() {
+            var j = flowState.ev, box = document.getElementById('flowEvBox');
+            if (!j || !box) return;
+            var sum = j.summary || [];
+            var head = '<div class="fl-desc">每一列：幣出現在這種情況之後，24 小時內的平均表現。<b style="color:var(--text)">「比大盤多」</b>＝平均 24H 漲跌 減掉 同一段時間所有幣的平均，正的才代表真的比較強。每筆要等滿 24 小時才有結果。</div>';
+            var st = '<div class="st-scroll"><table class="st-table"><thead><tr><th>情況</th><th>已完成</th><th>等待中</th><th>24H 後上漲比例</th><th>平均 24H 漲跌</th><th>平均最高漲幅</th><th>平均最大跌幅</th><th>同期大盤</th><th>比大盤多</th></tr></thead><tbody>' +
+                sum.map(function(r) {
+                    return '<tr><td class="nw">' + flPill(r.ev) + '<span style="color:var(--text-dim);font-size:12px">' + FL_EV_HINT[r.ev] + '</span></td><td class="mono">' + r.done + '</td><td class="mono" style="color:var(--text-dim)">' + r.pending + '</td>' +
+                           '<td>' + (r.up_rate == null ? '<span style="color:var(--text-dim)">—</span>' : '<span class="mono ' + (r.up_rate >= 50 ? 'pos-text' : 'neg-text') + '">' + Math.round(r.up_rate) + '%</span>') + '</td>' +
+                           '<td>' + flPct(r.avg_end) + '</td><td>' + flPct(r.avg_max) + '</td><td>' + flPct(r.avg_min) + '</td><td>' + flPct(r.avg_mkt) + '</td><td>' + flPct(r.excess, true) + '</td></tr>';
+                }).join('') + '</tbody></table></div>';
+            var f = flowState.evf;
+            var chips = '<div class="fl-chips">' + ['all', 'zone', 'Q1', 'Q2', 'Q3', 'Q4'].map(function(k) {
+                return '<button type="button" data-evf="' + k + '" class="' + (f === k ? 'on' : '') + '">' + (k === 'all' ? '全部' : k === 'zone' ? '主力建倉區' : k) + '</button>';
+            }).join('') + '</div>';
+            var now = Date.now(), nowPx = j.now || {};
+            var rows = (j.recent || []).filter(function(r) { return f === 'all' || r.ev === f; }).slice(0, 20);
+            flowState.evRows = rows;
+            var rt = !rows.length ? '<div class="empty">還沒有紀錄。網站每 5 分鐘檢查一次，有幣進入主力建倉區或換象限就會記下來。</div>' :
+                '<div class="st-scroll"><table class="st-table"><thead><tr><th>出現時間</th><th>幣</th><th>情況</th><th>當下價格</th><th>24H 後</th><th>中間最高</th><th>中間最低</th><th>同期大盤</th><th>盤面</th></tr></thead><tbody>' +
+                rows.map(function(r, i) {
+                    var res;
+                    if (r.done) res = flPct(r.end_pct);
+                    else {
+                        var cur = nowPx[r.base], left = Math.max(0, Math.ceil((r.ts + 86400000 - now) / 3600000));
+                        res = (cur && r.price ? flPct((cur - r.price) / r.price * 100) : '<span style="color:var(--text-dim)">—</span>') +
+                              '<div class="fl-wait">' + (left > 0 ? '目前・還剩 ' + left + ' 小時' : '結算中…') + '</div>';
+                    }
+                    return '<tr><td class="nw">' + tradeTime(r.ts) + '</td><td class="lab nw"><a href="javascript:void(0)" data-fb="' + escapeHtml(r.base) + '" style="color:var(--accent)">' + escapeHtml(r.base) + '</a></td><td>' + flPill(r.ev) + '</td>' +
+                           '<td class="mono">' + formatPrice(r.price) + '</td><td>' + res + '</td><td>' + flPct(r.done ? r.max_pct : null) + '</td><td>' + flPct(r.done ? r.min_pct : null) + '</td><td>' + flPct(r.done ? r.mkt_pct : null) + '</td>' +
+                           '<td><button type="button" class="fl-btn" data-evi="' + i + '">看盤面</button></td></tr>';
+                }).join('') + '</tbody></table></div>';
+            box.innerHTML = head + st + '<div class="fl-sub"><b>最近紀錄</b><span style="font-size:12px;color:var(--text-dim)">最近 20 筆</span>' + chips + '</div>' + rt;
+            box.querySelectorAll('[data-evf]').forEach(function(b) { b.addEventListener('click', function() { flowState.evf = this.getAttribute('data-evf'); flowEvRender(); }); });
+            box.querySelectorAll('[data-fb]').forEach(function(a) { a.addEventListener('click', function() { flowGoLookup(this.getAttribute('data-fb')); }); });
+            box.querySelectorAll('[data-evi]').forEach(function(b) { b.addEventListener('click', function() { openFlowChart(flowState.evRows[+this.getAttribute('data-evi')]); }); });
+        }
+        function openFlowChart(e) {
+            if (!e) return;
+            var m = document.createElement('div');
+            m.className = 'ds-modal';
+            m.innerHTML = '<div class="ds-modal-card" style="width:min(780px,100%)"><button class="ds-close" type="button" aria-label="關閉">×</button>' +
+                '<h3 style="margin:0 0 4px;font-size:17px">' + escapeHtml(e.base) + '・' + FL_EV[e.ev] + '<small style="color:var(--text-dim);font-weight:400;font-size:12.5px;margin-left:8px">' + tradeTime(e.ts) + ' 出現</small></h3>' +
+                '<div style="font-size:12.5px;color:var(--text-dim);margin-bottom:8px">出現時：OI 4H ' + flPct(e.oi4) + '・價格 4H ' + flPct(e.px4) + '　當下價格 <b style="color:var(--text)">' + formatPrice(e.price) + '</b></div>' +
+                '<svg id="flChart"><text x="50%" y="50%" text-anchor="middle" style="fill:var(--text-dim);font-size:13px">K 線載入中…</text></svg><div class="fl-kpis" id="flKpis"></div></div>';
+            document.body.appendChild(m);
+            m.addEventListener('click', function(ev) { if (ev.target === m || ev.target.classList.contains('ds-close')) m.remove(); });
+            var step = 900000, start = e.ts - 6 * 3600000, end = Math.min(e.ts + 86400000, Date.now());
+            var kp = function(a, b, c, d, pending) {
+                document.getElementById('flKpis').innerHTML = [[pending ? '目前漲跌' : '24H 後', a], ['中間最高', b], ['中間最低', c], ['同期大盤', d]].map(function(x) {
+                    return '<div class="fl-kpi"><span>' + x[0] + '</span>' + flPct(x[1], true) + '</div>';
+                }).join('');
+            };
+            kp(e.done ? e.end_pct : null, e.done ? e.max_pct : null, e.done ? e.min_pct : null, e.done ? e.mkt_pct : null, !e.done);
+            fetch('/api/candles?symbol=' + encodeURIComponent(e.base) + '&tf=15m&start=' + start + '&end=' + end).then(function(r) { return r.json(); }).then(function(j) {
+                var svg = document.getElementById('flChart');
+                if (!svg) return;
+                if (!j.ok || !j.candles || j.candles.length < 2) { svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" style="fill:var(--text-dim);font-size:13px">K 線暫時抓不到</text>'; return; }
+                var post = j.candles.filter(function(c) { return c[0] >= e.ts; });
+                var hi = null, lo = null;
+                post.forEach(function(c) { if (!hi || c[2] > hi[2]) hi = c; if (!lo || c[3] < lo[3]) lo = c; });
+                if (!e.done && post.length && e.price) {
+                    var pc = function(v) { return (v - e.price) / e.price * 100; };
+                    kp(pc(post[post.length - 1][4]), pc(hi[2]), pc(lo[3]), null, true);
+                }
+                paintFlowChart(svg, j.candles, step, e, hi, lo, e.ts + 86400000);
+            }).catch(function() { var svg = document.getElementById('flChart'); if (svg) svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" style="fill:var(--text-dim);font-size:13px">K 線暫時抓不到</text>'; });
+        }
+        function paintFlowChart(svg, cs, step, e, hiC, loC, endT) {
+            var W = svg.clientWidth || 740, H = svg.clientHeight || 300, padL = 6, padR = 70, padT = 22, padB = 22;
+            var t0 = cs[0][0], t1 = Math.max(cs[cs.length - 1][0] + step, Math.min(endT, t0 + step * 2));
+            var lo = Infinity, hi = -Infinity;
+            cs.forEach(function(c) { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); });
+            if (e.price) { lo = Math.min(lo, e.price); hi = Math.max(hi, e.price); }
+            var pp = (hi - lo) * 0.08 || hi * 0.01; lo -= pp; hi += pp;
+            var x = function(ms) { return padL + (ms - t0) / (t1 - t0) * (W - padL - padR); };
+            var y = function(v) { return padT + (hi - v) / (hi - lo) * (H - padT - padB); };
+            var bw = Math.max(1, (W - padL - padR) / cs.length * 0.62);
+            var xe = x(e.ts), g = '';
+            g += '<rect x="' + xe.toFixed(1) + '" y="' + padT + '" width="' + Math.max(0, x(Math.min(endT, t1)) - xe).toFixed(1) + '" height="' + (H - padT - padB) + '" style="fill:var(--accent);fill-opacity:0.07"/>';
+            g += cs.map(function(c) {
+                var up = c[4] >= c[1], col = up ? 'var(--long)' : 'var(--short)', cx = x(c[0] + step / 2);
+                return '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + y(c[2]).toFixed(1) + '" y2="' + y(c[3]).toFixed(1) + '" style="stroke:' + col + '"/>' +
+                       '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + y(Math.max(c[1], c[4])).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Math.abs(y(c[1]) - y(c[4]))).toFixed(1) + '" style="fill:' + col + '"/>';
+            }).join('');
+            if (e.price) {
+                var ye = y(e.price);
+                g += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + ye.toFixed(1) + '" y2="' + ye.toFixed(1) + '" style="stroke:var(--gold)" stroke-dasharray="2 4"/>' +
+                     '<text x="' + (W - padR + 6) + '" y="' + (ye + 4).toFixed(1) + '" style="fill:var(--gold);font-size:11px;font-family:JetBrains Mono,monospace">' + formatPrice(e.price) + '</text>' +
+                     '<circle cx="' + xe.toFixed(1) + '" cy="' + ye.toFixed(1) + '" r="4.5" style="fill:var(--gold)"/>';
+            }
+            g += '<line x1="' + xe.toFixed(1) + '" x2="' + xe.toFixed(1) + '" y1="' + padT + '" y2="' + (H - padB) + '" style="stroke:var(--gold)" stroke-dasharray="4 3" stroke-width="1.5"/>' +
+                 '<text x="' + (xe - 6).toFixed(1) + '" y="' + (padT - 8) + '" text-anchor="' + (xe < 140 ? 'start' : 'end') + '" style="fill:var(--gold);font-size:12px;font-weight:700">出現（' + FL_EV[e.ev] + '）</text>';
+            var pc = function(v) { return e.price ? ((v - e.price) / e.price * 100) : 0; };
+            if (hiC) { var hx = x(hiC[0] + step / 2); g += '<text x="' + hx.toFixed(1) + '" y="' + (y(hiC[2]) - 6).toFixed(1) + '" text-anchor="' + (hx > W - padR - 40 ? 'end' : 'middle') + '" style="fill:var(--long);font-size:11.5px;font-weight:700">最高 ' + (pc(hiC[2]) >= 0 ? '+' : '') + pc(hiC[2]).toFixed(1) + '%</text>'; }
+            if (loC) { var lx = x(loC[0] + step / 2); g += '<text x="' + lx.toFixed(1) + '" y="' + (y(loC[3]) + 15).toFixed(1) + '" text-anchor="' + (lx > W - padR - 40 ? 'end' : 'middle') + '" style="fill:var(--short);font-size:11.5px;font-weight:700">最低 ' + (pc(loC[3]) >= 0 ? '+' : '') + pc(loC[3]).toFixed(1) + '%</text>'; }
+            var last = cs[cs.length - 1];
+            if (last[0] >= e.ts) g += '<text x="' + (W - padR + 6) + '" y="' + (y(last[4]) + 4).toFixed(1) + '" style="fill:var(--text);font-size:11px">' + (endT <= Date.now() ? '24H ' : '目前 ') + (pc(last[4]) >= 0 ? '+' : '') + pc(last[4]).toFixed(1) + '%</text>';
+            var nl = W < 520 ? 3 : 4;
+            for (var q = 0; q < nl; q++) {
+                var ms = t0 + (t1 - t0) * q / (nl - 1);
+                g += '<text x="' + x(ms).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (q === 0 ? 'start' : q === nl - 1 ? 'end' : 'middle') + '" style="fill:var(--text-dim);font-size:11px">' + tradeTime(ms) + '</text>';
+            }
+            svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+            svg.innerHTML = g;
         }
         function flowGoLookup(base) {
             var ov = document.querySelector('.nav-item[data-page="overview"]');
