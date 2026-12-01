@@ -224,6 +224,9 @@
         .an-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px; }
         .an-row > .lab { width: 92px; color: var(--text-dim); flex-shrink: 0; }
         .an-chip { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-dim); font-size: 12.5px; cursor: pointer; }
+        .an-chip.ex { color: var(--short); border-color: var(--short); background: var(--short-soft); text-decoration: line-through; }
+        #anResult td.an-w { color: var(--gold); font-size: 12px; }
+        .an-hint { color: var(--text-dim); font-size: 11.5px; }
         .an-chip.on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
         .an-num { width: 64px; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 0 8px; }
         .an-row input[type=date] { height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 0 6px; }
@@ -659,7 +662,7 @@
                 <div class="panel"><div class="chart-title">輸的單：進場後最多賺到幾 R<span class="count" id="mfeAvg"></span></div><div id="mfeBox"></div></div>
                 <div class="panel"><div class="chart-title">贏的單：進場後最多賠到幾 R<span class="count" id="maeAvg"></span></div><div id="maeBox"></div></div>
             </div>
-            <div class="panel st-gap"><div class="chart-title">偏見已完成 vs 未完成</div><div id="biasDoneBox"></div></div>
+            <div class="panel st-gap"><div class="chart-title">警示 ⚠<span class="count">訊號有跳這個警示 vs 沒跳，哪個比較好</span></div><div id="biasDoneBox"></div></div>
 
             <div class="section-head"><span class="sh-left">分幣種績效</span></div>
             <div class="panel" id="perSymbolBox"><div class="empty">載入中...</div></div>
@@ -1758,7 +1761,10 @@
             { sec: '訊號品質' },
             { k: 'score', l: '分數（滿分100）', range: [0, 100] },
             { k: 'lights', l: '紅綠燈順勢', range: [0, 5] },
-            { k: 'bias_done', l: '偏見已完成', b: [[true, '有警示'], [false, '沒警示']] },
+            { sec: '警示 ⚠' },
+            { k: 'has_warn', l: '整體', b: [[true, '有任何警示'], [false, '沒有警示']] },
+            { k: 'warn', l: '種類', tri: [['done', '偏見已完成'], ['daily', '日線偏見逆勢'], ['h4last', '4H 最後 1 小時'], ['other', '其他']] },
+            { k: 'warn_n', l: '警示數量', range: [0, 3] },
             { k: 'bias_d', l: '日線偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
             { k: 'bias_4h', l: '4H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
             { k: 'bias_1h', l: '1H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
@@ -1772,8 +1778,10 @@
             { k: 'quad4h', l: '4H 象限', o: [['Q1', 'Q1'], ['Q2', 'Q2'], ['Q3', 'Q3'], ['Q4', 'Q4']] },
             { k: 'zone4h', l: '主力建倉區', b: [[true, '在'], [false, '不在']] }
         ];
+        var AN_WARN_S = { done: '偏見完成', daily: '日線逆勢', h4last: '4H末段', other: '其他' };
+        var AN_WARN = { done: '偏見已完成', daily: '日線偏見逆勢', h4last: '4H 最後 1 小時', other: '其他' };
         var AN_GROUPS = [['', '不分組'], ['dir', '做多／做空'], ['tf', '週期'], ['strategy', '策略'], ['symbol', '幣種'], ['sess', '時段'], ['weekday', '星期'], ['hour', '幾點'],
-            ['score_bucket', '分數區間'], ['lights', '紅綠燈燈數'], ['bias_done', '偏見已完成'], ['bias_d', '日線偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
+            ['score_bucket', '分數區間'], ['lights', '紅綠燈燈數'], ['has_warn', '有沒有警示'], ['warn_n', '警示數量'], ['warn_combo', '警示種類'], ['bias_d', '日線偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
             ['data_rel', '數據跟訊號'], ['data_strength', '數據強弱'], ['oi', 'OI'], ['cvd', 'CVD 背離'], ['ls', '多空比'], ['funding', '資金費率'], ['quad4h', '4H 象限'], ['zone4h', '主力建倉區']];
         function anInit() {
             if (anState.inited || !document.getElementById('anCard')) return;
@@ -1824,6 +1832,10 @@
                          '<span>～</span><input class="an-num" type="number" data-ank="' + d.k + '_max" min="' + d.range[0] + '" max="' + d.range[1] + '" value="' + (f[d.k + '_max'] != null ? f[d.k + '_max'] : '') + '" placeholder="最高">';
                 } else if (d.date) {
                     h += '<input type="date" data-ank="date_from" value="' + (f.date_from || '') + '"><span>～</span><input type="date" data-ank="date_to" value="' + (f.date_to || '') + '">';
+                } else if (d.tri) {
+                    var inc = f.warn_inc || [], exc = f.warn_exc || [];
+                    d.tri.forEach(function(o) { h += '<button type="button" class="an-chip' + (inc.indexOf(o[0]) >= 0 ? ' on' : exc.indexOf(o[0]) >= 0 ? ' ex' : '') + '" data-ant3="' + o[0] + '">' + o[1] + '</button>'; });
+                    h += '<span class="an-hint">點一下＝只看有／兩下＝排除／三下＝不管</span>';
                 } else if (d.b) {
                     d.b.forEach(function(o) { h += '<button type="button" class="an-chip' + (f[d.k] === o[0] ? ' on' : '') + '" data-anb="' + d.k + '" data-v="' + o[0] + '">' + o[1] + '</button>'; });
                 } else {
@@ -1843,6 +1855,19 @@
                     if (i >= 0) arr.splice(i, 1); else arr.push(v);
                     if (arr.length) anState.f[k] = arr; else delete anState.f[k];
                     this.classList.toggle('on', i < 0);
+                    anQueryLater();
+                });
+            });
+            box.querySelectorAll('[data-ant3]').forEach(function(b) {
+                b.addEventListener('click', function() {
+                    var v = this.getAttribute('data-ant3'), inc = (anState.f.warn_inc || []).slice(), exc = (anState.f.warn_exc || []).slice();
+                    var i = inc.indexOf(v), e = exc.indexOf(v);
+                    if (i >= 0) { inc.splice(i, 1); exc.push(v); }          // 只看有 → 排除
+                    else if (e >= 0) { exc.splice(e, 1); }                 // 排除 → 不管
+                    else { inc.push(v); }                                  // 不管 → 只看有
+                    if (inc.length) anState.f.warn_inc = inc; else delete anState.f.warn_inc;
+                    if (exc.length) anState.f.warn_exc = exc; else delete anState.f.warn_exc;
+                    this.className = 'an-chip' + (inc.indexOf(v) >= 0 ? ' on' : exc.indexOf(v) >= 0 ? ' ex' : '');
                     anQueryLater();
                 });
             });
@@ -1871,6 +1896,10 @@
                     if (lo != null || hi != null) parts.push(d.l.replace(/（.*）/, '') + ' ' + (lo != null ? lo : '') + '～' + (hi != null ? hi : ''));
                 } else if (d.date) {
                     if (f.date_from || f.date_to) parts.push((f.date_from || '') + '～' + (f.date_to || ''));
+                } else if (d.tri) {
+                    var nm = function(v) { var o = d.tri.filter(function(x) { return x[0] === v; })[0]; return o ? o[1] : v; };
+                    (f.warn_inc || []).forEach(function(v) { parts.push('有「' + nm(v) + '」'); });
+                    (f.warn_exc || []).forEach(function(v) { parts.push('沒有「' + nm(v) + '」'); });
                 } else if (d.b) {
                     if (f[d.k] != null) parts.push(d.l + '：' + d.b.filter(function(o) { return o[0] === f[d.k]; })[0][1]);
                 } else if (f[d.k] && f[d.k].length) {
@@ -1919,12 +1948,12 @@
                      }).join('') + '</tbody></table></div>';
             }
             var tr = (j.trades || []).slice(0, 150);
-            h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>燈</th><th>數據</th><th>結果</th></tr></thead><tbody>' +
+            h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>燈</th><th>數據</th><th>警示</th><th>結果</th></tr></thead><tbody>' +
                 tr.map(function(t) {
                     var dataW = t.data_rel ? ({ support: '支持', oppose: '反向', none: '無', na: '?' }[t.data_rel] + (t.data_strength === 'strong' ? '強' : '')) : '—';
                     return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : '') + '</td>' +
                            '<td>' + (t.dir === 'long' ? '<span class="pos-text">▲ 多</span>' : '<span class="neg-text">▼ 空</span>') + '</td><td>' + t.tf + '</td><td class="mono">' + (t.score != null ? t.score : '—') + '</td>' +
-                           '<td class="mono">' + (t.lights != null ? t.lights : '—') + '</td><td>' + dataW + '</td><td>' + (t.win ? '<span class="res-chip w">' + anSign(t.r) + 'R</span>' : '<span class="res-chip l">' + anSign(t.r) + 'R</span>') + (t.bias_done ? ' <span title="偏見已完成">⚠</span>' : '') + '</td></tr>';
+                           '<td class="mono">' + (t.lights != null ? t.lights : '—') + '</td><td>' + dataW + '</td><td class="an-w">' + ((t.warns && t.warns.length) ? '⚠ ' + t.warns.map(function(w) { return AN_WARN_S[w] || w; }).join('・') : '—') + '</td><td>' + (t.win ? '<span class="res-chip w">' + anSign(t.r) + 'R</span>' : '<span class="res-chip l">' + anSign(t.r) + 'R</span>') + '' + '</td></tr>';
                 }).join('') + '</tbody></table></div>';
             res.innerHTML = h;
             anCurve(s.curve || []);
@@ -1976,7 +2005,11 @@
                         p.textContent = j.answer;
                         anState.hist.push({ q: q, a: j.answer });
                         if (j.filters) {
-                            anState.f = j.filters;
+                            var nf = Object.assign({}, j.filters);
+                            if (nf.bias_done === true) nf.warn_inc = (nf.warn_inc || []).concat(['done']);
+                            if (nf.bias_done === false) nf.warn_exc = (nf.warn_exc || []).concat(['done']);
+                            delete nf.bias_done;
+                            anState.f = nf;
                             anState.group = j.group_by || '';
                             document.getElementById('anGroup').value = anState.group;
                             anRenderFilters();
@@ -2090,7 +2123,11 @@
             document.getElementById('maeAvg').textContent = x.win_mae_avg != null ? '平均 ' + x.win_mae_avg + 'R' : '';
             document.getElementById('mfeBox').innerHTML = distHtml(x.loss_mfe, 'win');
             document.getElementById('maeBox').innerHTML = distHtml(x.win_mae, 'loss');
-            document.getElementById('biasDoneBox').innerHTML = groupTable(e.bias_done, '訊號當下的偏見');
+            var wrows = e.warn || [];
+            document.getElementById('biasDoneBox').innerHTML = !wrows.length ? NO_DATA :
+                '<div class="st-scroll"><table class="st-table"><thead><tr><th>警示</th><th>有跳</th><th>總R</th><th>沒跳</th><th>總R</th></tr></thead><tbody>' +
+                wrows.map(function(x) { return '<tr><td class="lab">' + escapeHtml(x.label) + '</td><td>' + wrHtml(x['with']) + '</td><td>' + rHtml(x['with']) + '</td><td>' + wrHtml(x.without) + '</td><td>' + rHtml(x.without) + '</td></tr>'; }).join('') +
+                '</tbody></table></div><div class="sub-h">警示數量</div>' + groupTable(e.warn_n, '幾個警示');
         }
 
         // ==================== 統計頁：幣種進出場（圖＋表）====================
