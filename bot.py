@@ -180,9 +180,21 @@ def _open_positions(ex):
     return out
 
 
-def _free_usdt(ex):
+BAL_ASSETS = ('USDT', 'VST')   # 模擬盤的錢在 API 裡可能叫 VST
+
+
+def _bal(ex):
+    """(可用, 總共, 幣名)：先找 USDT，沒有再找 VST。"""
     b = ex.fetch_balance()
-    return float(((b.get('USDT') or {}).get('free')) or 0)
+    for a in BAL_ASSETS:
+        d = b.get(a) or {}
+        if d.get('total') or d.get('free'):
+            return float(d.get('free') or 0), float(d.get('total') or 0), a
+    return 0.0, 0.0, None
+
+
+def _free_usdt(ex):
+    return _bal(ex)[0]
 
 
 def _max_lev(ex, symbol, direction):
@@ -433,12 +445,14 @@ def test_connection():
         return {'ok': False, 'error': '還沒設定 BOT_BINGX_API_KEY / BOT_BINGX_SECRET'}
     try:
         ex = _client()
-        free = _free_usdt(ex)
-        b = ex.fetch_balance()
-        total = float(((b.get('USDT') or {}).get('total')) or 0)
+        free, total, asset = _bal(ex)
         hedged = bool(ex.fetch_position_mode().get('hedged'))
-        return {'ok': True, 'free': round(free, 2), 'total': round(total, 2), 'hedged': hedged,
-                'positions': len(_open_positions(ex))}
+        out = {'ok': True, 'free': round(free, 2), 'total': round(total, 2), 'asset': asset, 'hedged': hedged,
+               'positions': len(_open_positions(ex))}
+        if not asset:   # 讀不到餘額：把交易所回的原始內容（只有幣名跟數字）帶回來，方便找原因
+            raw = ex.swapV2PrivateGetUserBalance()
+            out['raw'] = json.dumps(raw.get('data'), ensure_ascii=False)[:400]
+        return out
     except Exception as e:
         return {'ok': False, 'error': str(e)[:300]}
 
