@@ -29,7 +29,8 @@ _keys = None          # {'public': base64url, 'private_pem': str}
 _loaded = False
 _pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix='push')
 
-DEFAULT_PREFS = {'new': True, 'close': True, 'strategies': ['xuan', 'liq'], 'timeframes': ['5m', '15m'], 'min_score': 0}
+DEFAULT_PREFS = {'new': True, 'close': True, 'strategies': ['xuan', 'liq'], 'timeframes': ['5m', '15m'], 'min_score': 0,
+                 'score_mode': 'orig'}   # score_mode：最低分數看 orig 原本分數、mix 分數含數據（測試）
 
 
 # ---------------------------------------------------------------- Supabase 讀寫（跟訊號備份同一張表）
@@ -117,7 +118,8 @@ def _clean_prefs(p) -> dict:
     except (TypeError, ValueError):
         min_score = 0
     return {'new': bool(p.get('new', True)), 'close': bool(p.get('close', True)),
-            'strategies': strategies, 'timeframes': timeframes, 'min_score': min_score}
+            'strategies': strategies, 'timeframes': timeframes, 'min_score': min_score,
+            'score_mode': 'mix' if p.get('score_mode') == 'mix' else 'orig'}
 
 
 def subscribe(subscription: dict, prefs: dict) -> dict:
@@ -179,20 +181,25 @@ def _send_one(uid, data, payload):
         logger.warning(f'[推播] 發送失敗: {e}')
 
 
-def _match(prefs, event, strategy, timeframe, score):
+def _match(prefs, event, strategy, timeframe, score, score_mix=None, phase=None):
+    """phase：新訊號分兩次發——'orig' 剛偵測到（只發給看原本分數的人）、'mix' 數據抓完（只發給看含數據分數的人）。"""
     if not prefs.get(event):
         return False
     if strategy not in prefs.get('strategies', []):
         return False
     if (timeframe or '5m') not in prefs.get('timeframes', []):
         return False
+    mode = prefs.get('score_mode') or 'orig'
+    if strategy == 'xuan' and phase and phase != mode:
+        return False
     if strategy == 'xuan' and prefs.get('min_score'):
-        if score is None or score < prefs['min_score']:
+        sc = score_mix if mode == 'mix' else score
+        if sc is None or sc < prefs['min_score']:
             return False
     return True
 
 
-def notify(event: str, strategy: str, timeframe: str, score, title: str, body: str):
+def notify(event: str, strategy: str, timeframe: str, score, title: str, body: str, score_mix=None, phase=None):
     """event：'new'（新訊號）或 'close'（止盈／止損）。在背景發，不會拖慢掃描。"""
     try:
         _load()
@@ -200,7 +207,8 @@ def notify(event: str, strategy: str, timeframe: str, score, title: str, body: s
         logger.warning(f'[推播] 準備失敗: {e}')
         return
     with _lock:
-        targets = [(uid, d) for uid, d in _subs.items() if _match(d.get('prefs') or {}, event, strategy, timeframe, score)]
+        targets = [(uid, d) for uid, d in _subs.items()
+                   if _match(d.get('prefs') or {}, event, strategy, timeframe, score, score_mix, phase)]
     if not targets:
         return
     payload = {'title': title, 'body': body, 'url': '/', 'tag': f'{event}-{strategy}-{int(time.time())}'}
