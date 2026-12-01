@@ -24,6 +24,7 @@ import binance_data
 import snapshot
 import liquidity
 import push
+import bot
 import data_sop
 import json
 import hmac
@@ -345,6 +346,11 @@ def process_signals(symbol: str, signals: list, timeframe: str, source: str = 's
         snapshot.capture_entry(signal_id, symbol, timeframe, signal.candle_time)
         counts['found'] += 1
         _push_new('xuan', symbol, signal, timeframe, score)
+        try:   # 自動下單（測試）：推播問要不要下單
+            bot.on_signal(symbol, signal.direction, signal.entry_price, signal.sl_price, signal.tp_price,
+                          signal.candle_time, timeframe, (score or {}).get('total') if isinstance(score, dict) else None)
+        except Exception as e:
+            logger.warning(f'[自動下單] 訊號處理失敗: {e}')
         score_text = (str(score['total']) + '/' + str(score['max'])) if score else '無'
         logger.info(f'[{tf_label(timeframe)}] 新訊號({source}): {symbol} {signal.direction} @ {signal.entry_price} 分數={score_text}')
         if timeframe not in NOTIFY_TIMEFRAMES:
@@ -928,6 +934,53 @@ def api_flow_events():
     return jsonify(rep)
 
 
+# ==================== 自動下單（測試，BingX 模擬盤） ====================
+def _bot_guard():
+    if not _journal_logged_in():
+        return jsonify({'ok': False, 'error': '請先登入交易日誌', 'login': True}), 401
+    return None
+
+
+@app.route('/bot')
+@app.route('/bot/confirm/<tok>')
+def bot_page(tok=None):
+    return render_template('bot.html', tok=tok or '', logged_in=_journal_logged_in())
+
+
+@app.route('/api/bot/state')
+def api_bot_state():
+    return _bot_guard() or jsonify(bot.report())
+
+
+@app.route('/api/bot/toggle', methods=['POST'])
+def api_bot_toggle():
+    g = _bot_guard()
+    if g:
+        return g
+    bot.set_enabled(bool((request.get_json(force=True, silent=True) or {}).get('enabled')))
+    return jsonify({'ok': True, 'enabled': bot.enabled()})
+
+
+@app.route('/api/bot/test', methods=['POST'])
+def api_bot_test():
+    return _bot_guard() or jsonify(bot.test_connection())
+
+
+@app.route('/api/bot/order/<tok>')
+def api_bot_order(tok):
+    return _bot_guard() or jsonify(bot.order_view(tok))
+
+
+@app.route('/api/bot/order/<tok>/confirm', methods=['POST'])
+def api_bot_confirm(tok):
+    return _bot_guard() or jsonify(bot.confirm(tok))
+
+
+@app.route('/api/bot/order/<tok>/reject', methods=['POST'])
+def api_bot_reject(tok):
+    return _bot_guard() or jsonify(bot.reject(tok))
+
+
 @app.route('/chart/<path:symbol>')
 def chart(symbol):
     tv_symbol = database.symbol_to_tradingview(symbol)
@@ -1018,7 +1071,10 @@ def push_key():
 def push_subscribe():
     data = request.get_json(force=True, silent=True) or {}
     try:
-        prefs = push.subscribe(data.get('subscription') or {}, data.get('prefs') or {})
+        p = dict(data.get('prefs') or {})
+        if not _journal_logged_in():
+            p['bot'] = False          # 「下單確認」只有登入交易日誌的裝置能開
+        prefs = push.subscribe(data.get('subscription') or {}, p)
         return jsonify({'ok': True, 'prefs': prefs})
     except ValueError as e:
         return jsonify({'ok': False, 'error': str(e)}), 400
@@ -1090,6 +1146,10 @@ try:
 except Exception as _e:
     logger.warning(f'[雲端備份] 開機抓回訊號紀錄失敗，背景重試: {_e}')
     threading.Thread(target=_restore_signals, daemon=True).start()
+try:   # 自動下單（測試）：資料表＋雲端紀錄
+    bot.init()
+except Exception as _e:
+    logger.warning(f'[自動下單] 初始化失敗: {_e}')
 _scheduler = start_scheduler()
 
 # 交易日誌（/journal）：BingX API 同步 + Supabase
@@ -1100,6 +1160,8 @@ threading.Thread(target=_startup_binance_check, daemon=True).start()
 # 數據流（視覺篩選器）：背景每 5 分鐘更新各幣的 OI／價格變化
 import flow
 threading.Thread(target=flow.loop, daemon=True, name='flow').start()
+# 自動下單：背景每分鐘檢查結單／作廢（開機 150 秒後才開始，避開 gunicorn 複製程序）
+threading.Thread(target=bot.loop, daemon=True, name='bot').start()
 # 舊數據紀錄改用計分制：等 2 分鐘再跑。開機時 gunicorn 會複製程序，這時如果剛好拿著資料庫的鎖，
 # 網頁那邊的程序會一直卡住（健康檢查逾時、一直重開），所以要等複製完再做
 threading.Thread(target=lambda: (time.sleep(120), database.rebrief_old()), daemon=True).start()
