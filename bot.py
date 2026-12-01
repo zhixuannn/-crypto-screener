@@ -1,0 +1,475 @@
+"""
+自動下單（測試）：3+1 訊號 → 推播問你 → 你在確認頁按「下單」才下單。只連 BingX 模擬盤（模擬金）。
+
+- 金鑰只從環境變數讀：BOT_BINGX_API_KEY / BOT_BINGX_SECRET（BingX API 只開「交易」，不要開提幣）。
+- 只連模擬盤地址 open-api-vst.bingx.com；程式裡沒有真倉的地址，不會下到真錢。
+- 每筆風險固定 RISK_USDT（止損時虧這麼多），數量＝風險 ÷ 止損距離；逐倉；
+  槓桿上限 LEV_MAX，但會自動降到「強平價至少比止損遠一倍」，也不超過該幣的上限。
+- 本金：直接看交易所的模擬金餘額（你自己把模擬金轉到只剩 1000）。保證金不夠就不推播、不下單。
+- 同一個幣同一個方向已經有倉位 → 不再推播。
+- 確認沒有時間限制，但現價離入場價超過止損距離的一半、價格已碰到止損／止盈、或網站那筆訊號已結單 → 作廢。
+- 每筆紀錄也備份到 Supabase（screener_records，kind='bot_order'），重新部署不會不見。
+"""
+
+import json
+import logging
+import math
+import os
+import secrets
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+
+import ccxt
+
+import cloud_backup
+import database
+
+logger = logging.getLogger(__name__)
+
+RISK_USDT = 10.0          # 每筆止損時虧多少（模擬金）
+LEV_MAX = 100             # 槓桿上限
+LIQ_SAFETY = 2.0          # 強平距離至少是止損距離的幾倍
+PRICE_DRIFT = 0.5         # 現價離入場價最多可以偏「止損距離 × 0.5」
+TFS = ('5m', '15m')
+HOURS = (8, 24)           # 台灣時間 8:00～24:00 才問
+TW = timezone(timedelta(hours=8))
+VST_HOST = 'open-api-vst'
+
+_lock = threading.Lock()
+_place_lock = threading.Lock()
+
+
+# ---------------------------------------------------------------- 設定
+def configured() -> bool:
+    return bool(os.environ.get('BOT_BINGX_API_KEY') and os.environ.get('BOT_BINGX_SECRET'))
+
+
+def _client():
+    """只連模擬盤的 BingX 連線。市場清單借用全站共用的那份（模擬盤地址只有永續合約，不能自己載）。"""
+    import exchange_client
+    ex = ccxt.bingx({'apiKey': os.environ.get('BOT_BINGX_API_KEY', ''), 'secret': os.environ.get('BOT_BINGX_SECRET', ''),
+                     'enableRateLimit': True, 'options': {'defaultType': 'swap'}})
+    ex.set_sandbox_mode(True)
+    if VST_HOST not in json.dumps(ex.urls.get('api')):
+        raise RuntimeError('不是模擬盤地址，停止')
+    pub = exchange_client.get_exchange()
+    if not pub.markets:
+        pub.load_markets()
+    ex.set_markets(pub.markets, getattr(pub, 'currencies', None))
+    return ex
+
+
+def _public():
+    import exchange_client
+    return exchange_client.get_exchange()
+
+
+# ---------------------------------------------------------------- 資料表
+def init():
+    with database._lock:
+        conn = database.get_connection()
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS bot_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tok TEXT NOT NULL UNIQUE,
+                symbol TEXT NOT NULL, direction TEXT NOT NULL, timeframe TEXT, candle_time INTEGER NOT NULL,
+                entry REAL, sl REAL, tp REAL, score INTEGER,
+                created_at INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                reason TEXT,
+                qty REAL, leverage INTEGER, fill_price REAL, order_id TEXT,
+                opened_at INTEGER, closed_at INTEGER, pnl REAL, result TEXT,
+                UNIQUE(symbol, direction, candle_time, timeframe)
+            )''')
+        conn.execute('CREATE TABLE IF NOT EXISTS bot_kv (k TEXT PRIMARY KEY, v TEXT)')
+        conn.commit()
+        conn.close()
+    _restore()
+
+
+def _restore():
+    if not cloud_backup.enabled():
+        return
+    try:
+        rows = cloud_backup.fetch_all('bot_order')
+        kv = cloud_backup.fetch_all('bot_kv')
+    except Exception as e:
+        logger.warning(f'[自動下單] 雲端紀錄抓回失敗: {e}')
+        return
+    with database._lock:
+        conn = database.get_connection()
+        cols = [r[1] for r in conn.execute('PRAGMA table_info(bot_orders)') if r[1] != 'id']
+        for d in rows:
+            cs = [c for c in cols if c in d]
+            conn.execute(f'INSERT OR IGNORE INTO bot_orders ({",".join(cs)}) VALUES ({",".join("?" * len(cs))})',
+                         [d[c] for c in cs])
+        for d in kv:
+            conn.execute('INSERT OR IGNORE INTO bot_kv (k, v) VALUES (?, ?)', (d.get('k'), d.get('v')))
+        conn.commit()
+        conn.close()
+
+
+def _uid(o):
+    return f"{o['symbol']}|{o['direction']}|{o['candle_time']}|{o.get('timeframe') or ''}"
+
+
+def _backup(o):
+    if o:
+        cloud_backup.push('bot_order', [o])
+
+
+def _get(tok=None, oid=None):
+    with database._lock:
+        conn = database.get_connection()
+        r = conn.execute('SELECT * FROM bot_orders WHERE ' + ('tok = ?' if tok else 'id = ?'), (tok or oid,)).fetchone()
+        conn.close()
+    return dict(r) if r else None
+
+
+def _update(oid, **kw):
+    if not kw:
+        return _get(oid=oid)
+    with database._lock:
+        conn = database.get_connection()
+        conn.execute(f'UPDATE bot_orders SET {", ".join(k + " = ?" for k in kw)} WHERE id = ?', list(kw.values()) + [oid])
+        conn.commit()
+        conn.close()
+    o = _get(oid=oid)
+    _backup(o)
+    return o
+
+
+def _list(where='1=1', args=()):
+    with database._lock:
+        conn = database.get_connection()
+        rows = conn.execute(f'SELECT * FROM bot_orders WHERE {where} ORDER BY created_at DESC', args).fetchall()
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def enabled() -> bool:
+    with database._lock:
+        conn = database.get_connection()
+        r = conn.execute("SELECT v FROM bot_kv WHERE k = 'enabled'").fetchone()
+        conn.close()
+    return (r[0] if r else '1') == '1'
+
+
+def set_enabled(on: bool):
+    with database._lock:
+        conn = database.get_connection()
+        conn.execute("INSERT OR REPLACE INTO bot_kv (k, v) VALUES ('enabled', ?)", ('1' if on else '0',))
+        conn.commit()
+        conn.close()
+    cloud_backup.push('bot_kv', [{'k': 'enabled', 'v': '1' if on else '0'}])
+
+
+# ---------------------------------------------------------------- 交易所小工具
+def _pos_side(direction):
+    return 'long' if direction == 'long' else 'short'
+
+
+def _open_positions(ex):
+    """[(symbol, 'long'|'short', 數量)]，只算有數量的倉位。"""
+    out = []
+    for p in ex.fetch_positions() or []:
+        n = float(p.get('contracts') or 0)
+        if n > 0 and p.get('symbol') and p.get('side'):
+            out.append((p['symbol'], p['side'], n))
+    return out
+
+
+def _free_usdt(ex):
+    b = ex.fetch_balance()
+    return float(((b.get('USDT') or {}).get('free')) or 0)
+
+
+def _max_lev(ex, symbol, direction):
+    try:
+        r = ex.swapV2PrivateGetTradeLeverage({'symbol': ex.market(symbol)['id']})
+        d = r.get('data') or {}
+        v = d.get('maxLongLeverage' if direction == 'long' else 'maxShortLeverage')
+        return int(float(v)) if v else LEV_MAX
+    except Exception:
+        return LEV_MAX
+
+
+def plan(entry, sl, price=None, max_lev=LEV_MAX):
+    """用現價算：數量＝風險 ÷ 止損距離；槓桿＝上限、但強平價至少比止損遠一倍。"""
+    p = price or entry
+    dist = abs(p - sl)
+    if not p or not dist:
+        return None
+    qty = RISK_USDT / dist
+    sl_pct = dist / p
+    lev = max(1, min(LEV_MAX, int(max_lev or LEV_MAX), int(math.floor(1 / (LIQ_SAFETY * sl_pct)))))
+    notional = qty * p
+    return {'qty': qty, 'lev': lev, 'notional': notional, 'margin': notional / lev, 'sl_pct': sl_pct * 100}
+
+
+def _in_hours(ms):
+    h = datetime.fromtimestamp(ms / 1000, TW).hour
+    return HOURS[0] <= h < HOURS[1]
+
+
+def _signal_row(o):
+    with database._lock:
+        conn = database.get_connection()
+        r = conn.execute("SELECT * FROM signals WHERE symbol = ? AND direction = ? AND candle_time = ? AND strategy = 'xuan' "
+                         "AND COALESCE(timeframe, '') = COALESCE(?, '') ORDER BY id DESC LIMIT 1",
+                         (o['symbol'], o['direction'], o['candle_time'], o.get('timeframe'))).fetchone()
+        conn.close()
+    return dict(r) if r else None
+
+
+# ---------------------------------------------------------------- 1. 新訊號 → 推播問你
+def on_signal(symbol, direction, entry, sl, tp, candle_time, timeframe, score=None):
+    """3+1 新訊號進來時呼叫（在背景跑，不拖慢掃描）。"""
+    if not configured() or timeframe not in TFS:
+        return
+    now = int(time.time() * 1000)
+    if not _in_hours(now) or not enabled():
+        return
+    threading.Thread(target=_on_signal, args=(symbol, direction, entry, sl, tp, candle_time, timeframe, score, now),
+                     daemon=True, name='bot-signal').start()
+
+
+def _on_signal(symbol, direction, entry, sl, tp, candle_time, timeframe, score, now):
+    o = {'tok': secrets.token_urlsafe(9), 'symbol': symbol, 'direction': direction, 'timeframe': timeframe,
+         'candle_time': candle_time, 'entry': entry, 'sl': sl, 'tp': tp, 'score': score, 'created_at': now,
+         'status': 'pending', 'reason': None}
+    try:
+        ex = _client()
+        if any(s == symbol and side == _pos_side(direction) for s, side, _ in _open_positions(ex)):
+            o['status'], o['reason'] = 'expired', '同一個幣同方向已經有倉位'
+        else:
+            pl = plan(entry, sl, max_lev=_max_lev(ex, symbol, direction))
+            free = _free_usdt(ex)
+            if not pl:
+                o['status'], o['reason'] = 'expired', '止損距離算不出來'
+            elif pl['margin'] * 1.05 > free:
+                o['status'], o['reason'] = 'expired', f"保證金不夠（要 {pl['margin']:.1f}，剩 {free:.1f}）"
+            else:
+                o['qty'], o['leverage'] = pl['qty'], pl['lev']
+    except Exception as e:
+        o['status'], o['reason'] = 'expired', f'連不到交易所：{str(e)[:120]}'
+    with database._lock:
+        conn = database.get_connection()
+        cols = list(o.keys())
+        cur = conn.execute(f'INSERT OR IGNORE INTO bot_orders ({",".join(cols)}) VALUES ({",".join("?" * len(cols))})',
+                           [o[c] for c in cols])
+        conn.commit()
+        new = cur.rowcount
+        conn.close()
+    if not new:
+        return
+    row = _get(tok=o['tok'])
+    _backup(row)
+    if row['status'] != 'pending':
+        logger.info(f"[自動下單] {symbol} {direction} 不問：{row['reason']}")
+        return
+    import push
+    base = symbol.split('/')[0]
+    side = '做多' if direction == 'long' else '做空'
+    push.notify_bot(f'要下單嗎？{base} {side}（{timeframe}）',
+                    f'入場 {entry:.6g}　止損 {sl:.6g}　止盈 {tp:.6g}\n{RISK_USDT:g} 模擬金風險 → 約 {row["qty"]:.4g} 顆',
+                    f'/bot/confirm/{row["tok"]}', f'bot-{row["tok"]}')
+
+
+# ---------------------------------------------------------------- 2. 確認頁：檢查還能不能下
+def check(o, ex=None):
+    """回傳 (能不能下, 原因, 現價)。不能下的話順便把狀態改成作廢。"""
+    if o['status'] != 'pending':
+        return False, o.get('reason') or '', None
+    sig = _signal_row(o)
+    if sig and sig.get('status') != 'open':
+        _update(o['id'], status='expired', reason='網站那筆訊號已經結單')
+        return False, '網站那筆訊號已經結單', None
+    try:
+        t = _public().fetch_ticker(o['symbol'])
+        px = float(t.get('last') or t.get('close'))
+    except Exception as e:
+        return False, f'抓不到現價：{str(e)[:80]}', None
+    long_ = o['direction'] == 'long'
+    if (long_ and (px <= o['sl'] or px >= o['tp'])) or (not long_ and (px >= o['sl'] or px <= o['tp'])):
+        _update(o['id'], status='expired', reason='價格已經碰到止損或止盈')
+        return False, '價格已經碰到止損或止盈', px
+    allow = abs(o['entry'] - o['sl']) * PRICE_DRIFT
+    if abs(px - o['entry']) > allow:
+        _update(o['id'], status='expired', reason=f"現價 {px:.6g} 離入場價太遠（允許 ±{allow:.6g}）")
+        return False, '現價離入場價太遠', px
+    return True, f'現價離入場價 {abs(px - o["entry"]):.6g}，允許範圍 ±{allow:.6g}（止損距離的一半）', px
+
+
+# ---------------------------------------------------------------- 3. 按「下單」
+def confirm(tok):
+    o = _get(tok=tok)
+    if not o:
+        return {'ok': False, 'error': '找不到這筆'}
+    with _place_lock:
+        o = _get(tok=tok)
+        if o['status'] != 'pending':
+            return {'ok': False, 'error': '這筆已經處理過了', 'order': o}
+        try:
+            ex = _client()
+            if any(s == o['symbol'] and side == _pos_side(o['direction']) for s, side, _ in _open_positions(ex)):
+                o = _update(o['id'], status='expired', reason='同一個幣同方向已經有倉位')
+                return {'ok': False, 'error': o['reason'], 'order': o}
+            ok, why, px = check(o, ex)
+            if not ok:
+                return {'ok': False, 'error': why, 'order': _get(tok=tok)}
+            sym = o['symbol']
+            hedged = bool(ex.fetch_position_mode(sym).get('hedged'))
+            pl = plan(o['entry'], o['sl'], px, _max_lev(ex, sym, o['direction']))
+            qty = float(ex.amount_to_precision(sym, pl['qty']))
+            m = ex.market(sym)
+            min_amt = ((m.get('limits') or {}).get('amount') or {}).get('min') or 0
+            if qty <= 0 or qty < min_amt:
+                o = _update(o['id'], status='failed', reason=f'數量 {pl["qty"]:.6g} 低於交易所最小單位 {min_amt}')
+                return {'ok': False, 'error': o['reason'], 'order': o}
+            try:
+                ex.set_margin_mode('isolated', sym)
+            except Exception as e:
+                logger.info(f'[自動下單] 逐倉設定略過: {e}')
+            ex.set_leverage(pl['lev'], sym, {'side': ('LONG' if o['direction'] == 'long' else 'SHORT') if hedged else 'BOTH'})
+            free = _free_usdt(ex)
+            need = qty * px / pl['lev']
+            if need * 1.05 > free:
+                o = _update(o['id'], status='failed', reason=f'保證金不夠（要 {need:.1f}，剩 {free:.1f}）')
+                return {'ok': False, 'error': o['reason'], 'order': o}
+            res = ex.create_order(sym, 'market', 'buy' if o['direction'] == 'long' else 'sell', qty, None, {
+                'hedged': hedged,
+                'stopLoss': {'triggerPrice': o['sl'], 'type': 'STOP_MARKET'},
+                'takeProfit': {'triggerPrice': o['tp'], 'type': 'TAKE_PROFIT_MARKET'},
+            })
+            fill = res.get('average') or res.get('price')
+            oid = str(res.get('id') or '')
+            if not fill and oid:
+                try:
+                    time.sleep(1)
+                    od = ex.fetch_order(oid, sym)
+                    fill = od.get('average') or od.get('price')
+                except Exception:
+                    pass
+            o = _update(o['id'], status='placed', reason=None, qty=qty, leverage=pl['lev'], fill_price=float(fill or px),
+                        order_id=oid, opened_at=int(time.time() * 1000))
+        except Exception as e:
+            logger.warning(f'[自動下單] 下單失敗: {e}')
+            o = _update(o['id'], status='failed', reason=str(e)[:200])
+            return {'ok': False, 'error': o['reason'], 'order': o}
+    import push
+    base = o['symbol'].split('/')[0]
+    push.notify_bot(f"✅ 已下單：{base} {'做多' if o['direction'] == 'long' else '做空'}（{o['timeframe']}）",
+                    f"成交 {o['fill_price']:.6g}・數量 {o['qty']:g}・{o['leverage']} 倍・已掛止損止盈", '/bot', f'bot-done-{o["tok"]}')
+    return {'ok': True, 'order': o}
+
+
+def reject(tok):
+    o = _get(tok=tok)
+    if not o:
+        return {'ok': False, 'error': '找不到這筆'}
+    if o['status'] != 'pending':
+        return {'ok': False, 'error': '這筆已經處理過了', 'order': o}
+    return {'ok': True, 'order': _update(o['id'], status='rejected', reason='你按了不要')}
+
+
+# ---------------------------------------------------------------- 4. 背景：結單、作廢
+def _pnl(ex, o):
+    """結單後的盈虧＝這段時間這個幣的已實現盈虧＋手續費＋資金費。"""
+    try:
+        r = ex.swapV2PrivateGetUserIncome({'symbol': ex.market(o['symbol'])['id'], 'startTime': int(o['opened_at']) - 60_000,
+                                           'endTime': int(time.time() * 1000), 'limit': 1000})
+        data = r.get('data') or []
+        tot = sum(float(x.get('income') or 0) for x in data
+                  if x.get('incomeType') in ('REALIZED_PNL', 'TRADING_FEE', 'FUNDING_FEE'))
+        return round(tot, 4)
+    except Exception as e:
+        logger.info(f'[自動下單] 盈虧抓不到: {e}')
+        return None
+
+
+def tick():
+    if not configured():
+        return
+    now = int(time.time() * 1000)
+    for o in _list("status = 'pending'"):
+        sig = _signal_row(o)
+        if sig and sig.get('status') != 'open':
+            _update(o['id'], status='expired', reason='網站那筆訊號已經結單')
+    placed = [o for o in _list("status = 'placed'") if now - (o['opened_at'] or now) > 60_000]
+    if not placed:
+        return
+    ex = _client()
+    pos = _open_positions(ex)
+    for o in placed:
+        if any(s == o['symbol'] and side == _pos_side(o['direction']) for s, side, _ in pos):
+            continue
+        pnl = _pnl(ex, o)
+        res = None if pnl is None else ('tp' if pnl > 0 else 'sl')
+        o = _update(o['id'], status='closed', closed_at=now, pnl=pnl, result=res)
+        try:
+            import push
+            base = o['symbol'].split('/')[0]
+            push.notify_bot(f"{'🟢 止盈' if res == 'tp' else '🔴 止損' if res == 'sl' else '結單'}：{base}（自動下單）",
+                            f"盈虧 {pnl:+.2f} 模擬金" if pnl is not None else '盈虧稍後在機器人頁面看', '/bot', f'bot-close-{o["tok"]}')
+        except Exception:
+            pass
+
+
+def loop(first_delay=150):
+    time.sleep(first_delay)
+    while True:
+        try:
+            tick()
+        except Exception as e:
+            logger.warning(f'[自動下單] 背景檢查失敗: {e}')
+        time.sleep(60)
+
+
+# ---------------------------------------------------------------- 頁面資料
+def test_connection():
+    if not configured():
+        return {'ok': False, 'error': '還沒設定 BOT_BINGX_API_KEY / BOT_BINGX_SECRET'}
+    try:
+        ex = _client()
+        free = _free_usdt(ex)
+        b = ex.fetch_balance()
+        total = float(((b.get('USDT') or {}).get('total')) or 0)
+        hedged = bool(ex.fetch_position_mode().get('hedged'))
+        return {'ok': True, 'free': round(free, 2), 'total': round(total, 2), 'hedged': hedged,
+                'positions': len(_open_positions(ex))}
+    except Exception as e:
+        return {'ok': False, 'error': str(e)[:300]}
+
+
+def report():
+    rows = _list()
+    for o in rows:
+        sig = _signal_row(o)
+        o['sig_status'] = sig.get('status') if sig else None
+        o.pop('order_id', None)
+    closed = sorted([o for o in rows if o['status'] == 'closed' and o['pnl'] is not None], key=lambda x: x['closed_at'])
+    cum, curve = 0.0, []
+    for o in closed:
+        cum += o['pnl']
+        curve.append([o['closed_at'], round(cum, 2)])
+    slip = [abs(o['fill_price'] - o['entry']) / o['entry'] * 100 for o in rows
+            if o['status'] in ('placed', 'closed') and o['fill_price'] and o['entry']]
+    return {'ok': True, 'configured': configured(), 'enabled': enabled(), 'risk': RISK_USDT, 'lev_max': LEV_MAX,
+            'stats': {'pnl': round(cum, 2), 'closed': len(closed),
+                      'win_rate': round(sum(1 for o in closed if o['pnl'] > 0) / len(closed) * 100, 1) if closed else None,
+                      'open': sum(1 for o in rows if o['status'] == 'placed'),
+                      'slip': round(sum(slip) / len(slip), 3) if slip else None},
+            'curve': curve, 'orders': rows[:200]}
+
+
+def order_view(tok):
+    o = _get(tok=tok)
+    if not o:
+        return {'ok': False, 'error': '找不到這筆'}
+    ok, why, px = check(o) if o['status'] == 'pending' else (False, o.get('reason') or '', None)
+    o = _get(tok=tok)
+    pl = plan(o['entry'], o['sl'], px or o['entry'], o.get('leverage') or LEV_MAX) if o['status'] == 'pending' else None
+    o.pop('order_id', None)
+    return {'ok': True, 'order': o, 'can': ok, 'why': why, 'price': px, 'plan': pl, 'risk': RISK_USDT}
