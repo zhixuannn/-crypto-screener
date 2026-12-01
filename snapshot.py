@@ -113,7 +113,22 @@ def _capture_entry(signal_id: int, symbol: str, tf: str, candle_time: int):
         import data_sop
         database.set_data_sop(signal_id, data_sop.analyze(symbol.split('/')[0]))
     except Exception as e:
-        logger.warning(f'[數據SOP] {symbol} 紀錄失敗: {e}')
+        logger.warning(f'[數據分析] {symbol} 紀錄失敗: {e}')
+    try:   # 手機推播：設定「看含數據分數」的人，等數據抓完才發（分數才算得出來）
+        row = database.get_signal(signal_id)
+        if row and (row.get('strategy') or 'xuan') == 'xuan':
+            import push
+            mx = database.mix_for_row(row)
+            sc = mx['total'] if mx else None
+            base = symbol.split('/')[0]
+            side = '做多' if row['direction'] == 'long' else '做空'
+            label = f'XUAN 3+1 · {tf}'
+            push.notify('new', 'xuan', tf, row.get('total_score'),
+                        f'{label}｜{base} {side}' + (f'（含數據 {sc} 分）' if sc is not None else ''),
+                        f'進場 {row["entry_price"]:.6g}　止損 {row["sl_price"]:.6g}　止盈 {row["tp_price"]:.6g}',
+                        score_mix=sc, phase='mix')
+    except Exception as e:
+        logger.warning(f'[推播] 含數據分數通知失敗: {e}')
     snap = {'tf': tf, 'taken_at': int(time.time() * 1000)}
     step = TF_MS.get(tf, 300_000)
     try:
