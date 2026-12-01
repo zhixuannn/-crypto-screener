@@ -538,6 +538,30 @@ def _tw_hour(ms):
     return int((ms // 3_600_000 + 8) % 24)
 
 
+WARN_TYPES = [('done', '偏見已完成'), ('daily', '日線偏見逆勢'), ('h4last', '4H 最後 1 小時（回調段）'), ('other', '其他警示')]
+WARN_NAME = dict(WARN_TYPES)
+
+
+def warn_types(text) -> list:
+    """把訊號的警示文字拆成種類代號：done 偏見已完成、daily 日線偏見逆勢、h4last 4H 最後 1 小時、other 其他（舊版字樣）。"""
+    if not text:
+        return []
+    out = set()
+    for part in str(text).replace(';', '；').split('；'):
+        part = part.strip()
+        if not part:
+            continue
+        if '偏見已完成' in part:
+            out.add('done')
+        elif '日線偏見逆勢' in part:
+            out.add('daily')
+        elif '最後 1 小時' in part or '最後1小時' in part:
+            out.add('h4last')
+        else:
+            out.add('other')
+    return [k for k, _ in WARN_TYPES if k in out]
+
+
 def _sess_code(h):
     return 'A' if 8 <= h < 12 else 'M' if 12 <= h < 16 else 'D' if 16 <= h < 20 else 'X' if 20 <= h < 24 else 'N'
 
@@ -601,6 +625,7 @@ def _extra_stats(rows) -> dict:
     lights_x = {}
     score_x = {}
     bias_done = {}
+    warn_any, warn_by, warn_n = {}, {k: {} for k, _ in WARN_TYPES}, {}
     mfe_loss, mae_win = {}, {}
     mfe_vals, mae_vals = [], []
     streak = {'win_max': 0, 'loss_max': 0, 'cur': 0, 'cur_type': None}
@@ -640,6 +665,11 @@ def _extra_stats(rows) -> dict:
 
         done = bool(r['warning'] and '偏見已完成' in r['warning'])
         bias_done.setdefault('已完成' if done else '未完成', _G()).add(win, rm)
+        wt = warn_types(r['warning'])
+        warn_any.setdefault(bool(wt), _G()).add(win, rm)
+        for k, _ in WARN_TYPES:
+            warn_by[k].setdefault(k in wt, _G()).add(win, rm)
+        warn_n.setdefault(min(len(wt), 3), _G()).add(win, rm)
 
         # 進場後最大有利／不利幅度
         if r['mfe_r'] is not None and not win:
@@ -676,7 +706,11 @@ def _extra_stats(rows) -> dict:
             rel.setdefault('na', _G()).add(win, rm)
             continue
         n_data += 1
-        a = data_sop.rescore(a)          # 舊規則的紀錄改用計分制重算
+        if 'votes' not in a:             # 舊規則的紀錄改用計分制重算（只算分數，出錯就照舊）
+            try:
+                a = {**a, **data_sop.score_votes(a)}
+            except Exception:
+                pass
         b = a.get('bias')
         rk = 'none' if not b else ('support' if b == d else 'oppose')
         rel.setdefault(rk + ('_' + (a.get('strength') or 'weak') if b else ''), _G()).add(win, rm)
@@ -731,6 +765,11 @@ def _extra_stats(rows) -> dict:
                  'loss': [{'label': lab, 'n': hold['loss'].get(lab, 0)} for _, lab in _HOLD],
                  'win_median': med(hold_min['win']), 'loss_median': med(hold_min['loss'])},
         'bias_done': [bias_done[k].out(k) for k in ('未完成', '已完成') if k in bias_done],
+        'warn': [{'label': lab, 'with': g[True].out() if True in g else {'n': 0, 'win_rate': None, 'r': 0},
+                  'without': g[False].out() if False in g else {'n': 0, 'win_rate': None, 'r': 0}}
+                 for lab, g in [('任何一種警示', warn_any)] + [(WARN_NAME[k], warn_by[k]) for k, _ in WARN_TYPES]
+                 if g.get(True)],
+        'warn_n': [warn_n[k].out(('沒有警示' if k == 0 else f'{k} 個警示' if k < 3 else '3 個以上')) for k in range(4) if k in warn_n],
         'excursion': {
             'loss_mfe': [{'label': k, 'n': mfe_loss.get(k, 0)} for k in ('0～0.25R', '0.25～0.5R', '0.5～0.75R', '0.75R 以上（差一點止盈）')],
             'win_mae': [{'label': k, 'n': mae_win.get(k, 0)} for k in ('0～0.25R', '0.25～0.5R', '0.5～0.75R', '0.75R 以上（差一點止損）')],
