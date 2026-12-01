@@ -67,6 +67,9 @@ def _derive(r: dict) -> dict:
     row['has_warn'] = bool(wt)
     row['warn_combo'] = '+'.join(wt) if wt else 'none'
     row['score_bucket'] = _score_bucket(row['score'])
+    mx = database.mix_for_row(r)
+    row['score_mix'] = mx['total'] if mx else None
+    row['score_mix_bucket'] = _score_bucket(row['score_mix'])
 
     # 紅綠燈：幾顆跟訊號同方向
     try:
@@ -93,17 +96,16 @@ def _derive(r: dict) -> dict:
         a = json.loads(r['data_sop']) if r['data_sop'] else None
     except Exception:
         a = None
-    for k in ('data_rel', 'data_strength', 'data_score', 'oi', 'cvd', 'ls', 'funding', 'quad4h', 'zone4h'):
+    for k in ('data_rel', 'data_strength', 'data_score', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h', 'zone4h'):
         row[k] = None
     if a is not None:
         if not a.get('ok'):
             row['data_rel'] = 'na'
         else:
-            if 'votes' not in a:
-                try:
-                    a = {**a, **data_sop.score_votes(a)}
-                except Exception:
-                    pass
+            try:
+                a = {**a, **data_sop.score_votes(a)}     # 一律用目前的計分規則
+            except Exception:
+                pass
             b = a.get('bias')
             row['data_rel'] = 'none' if not b else ('support' if b == d else 'oppose')
             row['data_strength'] = a.get('strength')
@@ -111,6 +113,7 @@ def _derive(r: dict) -> dict:
             row['oi'] = (a.get('oi') or {}).get('state')
             c = (a.get('cvd') or {}).get('contract')
             row['cvd'] = c['key'] if c else 'none'
+            row['cvd_trend'] = (a.get('cvd_trend') or {}).get('key')
             lsr = a.get('ls') or {}
             row['ls'] = None if lsr.get('now') is None else ('with' if lsr.get('favors') == d else 'against' if lsr.get('favors') else 'neutral')
             fr = a.get('funding')
@@ -145,8 +148,8 @@ def load_rows(max_age=60) -> list:
 
 
 # ---------------------------------------------------------------- 篩選
-LIST_KEYS = ('strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'bias_d', 'bias_4h', 'bias_1h',
-             'data_rel', 'data_strength', 'oi', 'cvd', 'ls', 'funding', 'quad4h')
+LIST_KEYS = ('strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'bias_d', 'bias_4h', 'bias_1h',
+             'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h')
 BOOL_KEYS = ('bias_done', 'zone4h', 'has_warn')
 
 
@@ -179,6 +182,7 @@ def apply_filters(rows: list, f: dict) -> list:
             continue
         for k, col, cmp in (('score_min', 'score', 'ge'), ('score_max', 'score', 'le'),
                             ('lights_min', 'lights', 'ge'), ('lights_max', 'lights', 'le'),
+                            ('score_mix_min', 'score_mix', 'ge'), ('score_mix_max', 'score_mix', 'le'),
                             ('warn_n_min', 'warn_n', 'ge'), ('warn_n_max', 'warn_n', 'le')):
             v = f.get(k)
             if v is None or v == '':
@@ -240,14 +244,16 @@ GROUP_LABELS = {
     'data_strength': {'strong': '強', 'weak': '弱'},
     'oi': {'rising': 'OI 上升', 'flat': 'OI 持平', 'falling': 'OI 下降', 'na': 'OI 無資料'},
     'cvd': {'sell_absorb': '賣單被吸收', 'buy_absorb': '買單被吸收', 'sell_exhaust': '賣方疲乏', 'buy_exhaust': '買方疲乏', 'none': '沒有背離'},
+    'cvd_trend': {'up_ok': '同步上漲（健康）', 'down_ok': '同步下跌（健康）', 'up_weak': '價漲、CVD 沒跟', 'down_weak': '價跌、CVD 沒跟',
+                  'flat_sell_absorb': '橫盤、賣單被吸收', 'flat_buy_absorb': '橫盤、買單被吸收', 'none': 'CVD 沒有明顯方向'},
     'ls': {'with': '多空比有利', 'against': '多空比不利', 'neutral': '多空比中性'},
     'funding': {'pos': '資金費率正', 'neg': '資金費率負', 'zero': '資金費率 0'},
     'zone4h': {True: '在主力建倉區', False: '不在'},
     'has_warn': {True: '有警示', False: '沒有警示'},
 }
-GROUP_KEYS = ('dir', 'tf', 'strategy', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'lights', 'bias_d', 'bias_4h',
-              'bias_1h', 'bias_done', 'has_warn', 'warn_n', 'warn_combo', 'data_rel', 'data_strength', 'oi', 'cvd', 'ls',
-              'funding', 'quad4h', 'zone4h')
+GROUP_KEYS = ('dir', 'tf', 'strategy', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'lights', 'bias_d', 'bias_4h',
+              'bias_1h', 'bias_done', 'has_warn', 'warn_n', 'warn_combo', 'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend',
+              'ls', 'funding', 'quad4h', 'zone4h')
 
 
 def group_by(rows: list, key: str) -> list:
@@ -289,7 +295,7 @@ def query(filters: dict, group: str = None, trades: int = 0) -> dict:
         res['groups'] = group_by(sel, group)
         res['group'] = group
     if trades:
-        keep = ('id', 'symbol', 'strategy', 'tf', 'dir', 'win', 'r', 'candle_time', 'closed_at', 'sess', 'score', 'lights',
+        keep = ('id', 'symbol', 'strategy', 'tf', 'dir', 'win', 'r', 'candle_time', 'closed_at', 'sess', 'score', 'score_mix', 'lights',
                 'bias_done', 'warns', 'data_rel', 'data_strength', 'hold_min')
         res['trades'] = [{k: r.get(k) for k in keep} for r in sorted(sel, key=lambda x: -(x['candle_time'] or 0))[:trades]]
     return res
@@ -312,6 +318,7 @@ FILTER_DOC = """篩選條件（filters，全部可省略；陣列＝其中之一
 - date_from / date_to: "YYYY-MM-DD"（台灣時間，訊號 K 棒的日期）
 - sess: ["A"(8-12),"M"(12-16),"D"(16-20),"X"(20-24),"N"(0-8)]　weekday: [0=週一 … 6=週日]　hour: [0-23]
 - score_min / score_max: 3+1 分數（滿分 100）　score_bucket: ["70-100","50-69","30-49","0-29"]
+- score_mix_min / score_mix_max: 「分數含數據」（測試版：3+1 縮成 65 分＋數據 35 分）　score_mix_bucket: 同上分區
 - lights_min / lights_max: 紅綠燈 5 顆裡跟訊號同方向幾顆（0-5）
 - 警示 ⚠（一筆可能有好幾種）：種類代號 done＝偏見已完成、daily＝日線偏見逆勢、h4last＝4H 最後 1 小時（回調段）、other＝其他舊版警示
   has_warn: true 有任何警示／false 沒有　warn_inc: [代號…] 必須都有　warn_exc: [代號…] 一個都不能有
@@ -319,10 +326,12 @@ FILTER_DOC = """篩選條件（filters，全部可省略；陣列＝其中之一
 - bias_d / bias_4h / bias_1h: ["with"順勢,"against"逆勢,"none"無偏見]
 - data_rel: ["support"數據支持,"oppose"數據反方向,"none"數據無偏見,"na"抓不到]　data_strength: ["strong","weak"]
 - oi: ["rising","flat","falling"]　cvd: ["sell_absorb","buy_absorb","sell_exhaust","buy_exhaust","none"]
+- cvd_trend（4 小時價格跟合約 CVD 有沒有一起走）: ["up_ok"同步上漲,"down_ok"同步下跌,"up_weak"價漲 CVD 沒跟,"down_weak"價跌 CVD 沒跟,
+  "flat_sell_absorb"橫盤賣單被吸收,"flat_buy_absorb"橫盤買單被吸收,"none"]（只有新紀錄有）
 - ls: ["with"多空比對訊號有利,"against"不利,"neutral"]　funding: ["pos","neg","zero"]
 - quad4h: ["Q1","Q2","Q3","Q4"]　zone4h: true/false（4H 主力建倉區）
-group_by（可省略）：dir, tf, strategy, symbol, sess, weekday, hour, score_bucket, lights, bias_d, bias_4h, bias_1h, bias_done,
-has_warn, warn_n（警示數量）, warn_combo（警示種類組合）, data_rel, data_strength, oi, cvd, ls, funding, quad4h, zone4h"""
+group_by（可省略）：dir, tf, strategy, symbol, sess, weekday, hour, score_bucket, score_mix_bucket, lights, bias_d, bias_4h, bias_1h, bias_done,
+has_warn, warn_n（警示數量）, warn_combo（警示種類組合）, data_rel, data_strength, oi, cvd, cvd_trend, ls, funding, quad4h, zone4h"""
 
 SYSTEM = f"""你是交易績效分析助理，幫使用者看自己網站記錄的交易訊號績效。一律用繁體中文、口氣親切，用小學生也聽得懂的白話。
 每一筆訊號：止盈＝贏（大多 +1R），止損＝輸（-1R）。R 是以停損距離為 1 的盈虧單位。
