@@ -34,7 +34,12 @@ OKX = 'https://www.okx.com'
 BAR_MS = 900_000            # 15 分鐘
 BARS = 100                  # 抓 100 根（25 小時），夠算 24H 變化
 DIV_WINDOW = 48             # 背離只看最近 48 根（12 小時）
-PIVOT_K = 2                 # 高低點：左右各 2 根都比它低（高）
+PIVOT_K = 4                 # 高低點：左右各 4 根都比它低（高）（舊規則是 2 根，太敏感）
+DIV_VER = 2                 # 背離規則版本：1＝舊（左右 2 根）、2＝新（左右 4 根、門檻更嚴）
+DIV_LAST_N = 9              # 最後一根還在走：要是最近 9 根的最高（低）才算高（低）點
+DIV_GAP = 6                 # 兩個高（低）點至少隔 6 根（1.5 小時）
+DIV_PX_MIN = 0.1            # 兩個高（低）點價格要差 0.1% 以上
+DIV_CVD_MIN = 0.10          # CVD 要差 12 小時波動範圍的 10% 以上
 
 OI_RISE_1H = 0.3            # OI 近 1 小時漲超過 0.3%（而且 4 小時也是正的）才算「持續上升」
 OI_FALL_1H = -0.3
@@ -150,15 +155,15 @@ def _cum(times, deltas):
 
 
 def _pivots(vals, kind):
-    """回傳轉折點的位置。kind='high' 找高點、'low' 找低點。最後一根如果是最近 5 根的極值也算（還在走的波段）。"""
+    """回傳轉折點的位置。kind='high' 找高點、'low' 找低點。最後一根如果是最近 DIV_LAST_N 根的極值也算（還在走的波段）。"""
     n, k, idx = len(vals), PIVOT_K, []
     better = (lambda a, b: a >= b) if kind == 'high' else (lambda a, b: a <= b)
     for i in range(k, n - k):
         if all(better(vals[i], vals[j]) for j in range(i - k, i + k + 1) if j != i):
             idx.append(i)
     last = n - 1
-    if n >= 5 and all(better(vals[last], vals[j]) for j in range(n - 5, n - 1)):
-        if not idx or last - idx[-1] >= 3:
+    if n >= DIV_LAST_N and all(better(vals[last], vals[j]) for j in range(n - DIV_LAST_N, n - 1)):
+        if not idx or last - idx[-1] >= DIV_GAP:
             idx.append(last)
     return idx
 
@@ -173,11 +178,11 @@ DIV_INFO = {
 
 def _pair_key(kind, px, cvd, rng, a, b):
     """兩個高點（或低點）之間是哪一種背離，沒有就回傳 None。"""
-    if b - a < 3:
+    if b - a < DIV_GAP:
         return None
     dp = (px[b] - px[a]) / px[a] * 100
     dc = (cvd[b] - cvd[a]) / rng
-    if abs(dp) < 0.03 or abs(dc) < 0.03:     # 差太少算一樣，不算背離
+    if abs(dp) < DIV_PX_MIN or abs(dc) < DIV_CVD_MIN:     # 差太少算一樣，不算背離
         return None
     if kind == 'high':
         if dp > 0 and dc < 0:
@@ -322,7 +327,7 @@ def analyze(base: str, raw: dict = None) -> dict:
         'ok': True, 'source': 'OKX', 'tf': '15m', 'ts': times[-1] + BAR_MS, 'price': closes[-1],
         'oi': {'state': oi_state, 'chg_1h': r2(oi1), 'chg_4h': r2(oi4), 'chg_24h': r2(oi24), 'mode': oi_mode},
         'price_chg': {'1h': r2(px1), '4h': r2(px4), '24h': r2(px24), 'dir_1h': px_dir},
-        'cvd': {'contract': div_c, 'spot': div_s, 'spot_ok': bool(raw.get('spot'))},
+        'cvd': {'contract': div_c, 'spot': div_s, 'spot_ok': bool(raw.get('spot')), 'div_ver': DIV_VER},
         'cvd_trend': cvd_trend,
         'ls': {'now': ls_now, 'before_1h': ls_1h, 'trend': ls_trend, 'favors': ls_read[0] if ls_read else None,
                'read': ls_read[1] if ls_read else None},
@@ -337,19 +342,32 @@ def analyze(base: str, raw: dict = None) -> dict:
     return res
 
 
-RULE_VER = 2                # 計分規則版本：2＝合約 CVD 只算一項（最近 4 小時有背離算背離，不然算同步）
+RULE_VER = 3                # 計分規則版本：3＝CVD 背離只觀察、不計分；合約 CVD 只看同步／橫盤吸收
 RECENT_BARS = 16            # 背離要在最近 16 根（4 小時）內才算「最近發生」
 
 
 def cvd_pick(a: dict):
-    """合約 CVD 不是背離就是同步：最近 4 小時內有背離 → 用背離；不然 → 用同步／橫盤吸收。回傳 ('div'|'trend'|None, 資料)。"""
-    c = (a.get('cvd') or {}).get('contract')
-    if c and c.get('at', DIV_WINDOW - 1) >= DIV_WINDOW - RECENT_BARS:
-        return 'div', c
+    """合約 CVD 的計分只看同步／橫盤吸收（背離先觀察、不計分）。回傳 ('trend'|None, 資料)。"""
     ct = a.get('cvd_trend')
     if ct:
         return 'trend', ct
-    return None, c
+    return None, None
+
+
+def div_ver(a: dict) -> int:
+    """這筆紀錄的背離是用哪一版規則抓的：1＝舊（左右 2 根）、2＝新（左右 4 根）。"""
+    return int((a.get('cvd') or {}).get('div_ver') or 1)
+
+
+def cvd_obs(a: dict) -> list:
+    """觀察中的背離（不計分）：合約、現貨各一筆，帶規則版本、離現在幾根。"""
+    cv, out = a.get('cvd') or {}, []
+    for k, name in (('contract', '合約 CVD'), ('spot', '現貨 CVD')):
+        d = cv.get(k)
+        if d:
+            out.append({'k': k, 'name': name, 'div': d['name'], 'dir': d['dir'], 'how': d.get('how'),
+                        'ago': max(0, DIV_WINDOW - 1 - d.get('at', DIV_WINDOW - 1)), 'ver': div_ver(a)})
+    return out
 
 
 def score_votes(a: dict) -> dict:
@@ -363,26 +381,13 @@ def score_votes(a: dict) -> dict:
     sign = lambda d: 1 if d == 'long' else -1 if d == 'short' else 0
     cv = a.get('cvd') or {}
     kind, x = cvd_pick(a)
-    if kind == 'div':
-        pts = sign(x['dir']) * (2 if 'absorb' in x['key'] else 1)
-        why, pk = x['how'], x.get('prev_key')
-        if 'absorb' in x['key'] and pk:
-            if pk == x['key']:
-                pts += sign(x['dir'])
-                why = '連續兩次吸收（雙吸收），大戶急著' + ('拉盤' if x['dir'] == 'long' else '砸盤')
-            elif 'exhaust' in pk and DIV_INFO[pk][1] == x['dir']:
-                pts += sign(x['dir'])
-                why = '先' + DIV_INFO[pk][0] + '、再被吸收（假突破），準備反轉'
-        vote('cvd', '合約 CVD', pts, why, '背離：' + x['name'])
-    elif kind == 'trend':
+    if kind == 'trend':
         k = x['key']
         if k in ('up_ok', 'down_ok'):
             vote('cvd', '合約 CVD', 1 if k == 'up_ok' else -1, CVD_TREND_INFO[k][1], CVD_TREND_INFO[k][0])
         elif k in ('flat_sell_absorb', 'flat_buy_absorb'):
             vote('cvd', '合約 CVD', 1 if k == 'flat_sell_absorb' else -1, CVD_TREND_INFO[k][1], CVD_TREND_INFO[k][0])
-    sp = cv.get('spot')
-    if sp:
-        vote('spot', '現貨 CVD', sign(sp['dir']), sp['how'], '背離：' + sp['name'])
+    sp = cv.get('spot')     # 現貨 CVD 背離：只觀察、不計分
     oi = a.get('oi') or {}
     pdir = (a.get('price_chg') or {}).get('dir_1h')
     if oi.get('state') == 'rising' and pdir in ('up', 'down'):
@@ -404,7 +409,7 @@ def score_votes(a: dict) -> dict:
     bias = 'long' if score > 0 else 'short' if score < 0 else None
     strength = None if not bias else ('strong' if abs(score) >= STRONG else 'weak')
     return {'votes': votes, 'score': score, 'bias': bias, 'strength': strength, 'rule': RULE_VER,
-            'spot_confirm': bool(bias and sp and sign(sp['dir']) == sign(bias))}
+            'spot_confirm': bool(bias and sp and sign(sp['dir']) == sign(bias)), 'obs': cvd_obs(a)}
 
 
 def rescore(a: dict) -> dict:
@@ -471,11 +476,11 @@ def _fmt_px(v):
 
 def _cvd_short(a: dict) -> str:
     kind, x = cvd_pick(a)
-    if kind == 'div':
-        return '合約 CVD 背離「' + x['name'] + '」'
+    c = (a.get('cvd') or {}).get('contract')
+    tail = ('（背離「' + c['name'] + '」觀察中）') if c else ''
     if kind == 'trend':
-        return '合約 CVD ' + x['name']
-    return 'CVD 沒有明顯背離'
+        return '合約 CVD ' + x['name'] + tail
+    return '合約 CVD 沒有明顯方向' + tail
 
 
 def explain(a: dict) -> dict:
@@ -490,7 +495,7 @@ def explain(a: dict) -> dict:
     def div_line(d, label):
         if d is None:
             return f'{label}：沒有明顯背離'
-        return f"{label}：「{d['name']}」（{d['how']}）→ {'偏多' if d['dir'] == 'long' else '偏空'}"
+        return f"{label}：「{d['name']}」（{d['how']}）→ {'偏多' if d['dir'] == 'long' else '偏空'}（觀察中，不計分）"
     s2 = div_line(cv['contract'], '合約')
     s2 += '；' + (div_line(cv['spot'], '現貨') if cv.get('spot_ok') else '現貨：無資料')
     if a.get('cvd_trend'):
@@ -519,9 +524,6 @@ def explain(a: dict) -> dict:
         against = [v['name'] for v in votes if (v['pts'] > 0) != (b == 'long')]
         if against:
             notes.append('、'.join(against) + ' 跟結論相反。')
-        kind, d = cvd_pick(a)
-        if kind == 'div' and d['dir'] == b:
-            notes.append(f"守住 {_fmt_px(d['px_b'])} 這個{'低' if b == 'long' else '高'}點；{'跌破' if b == 'long' else '站上'}代表背離失效。")
     kind2, x2 = cvd_pick(a)
     ctk = x2.get('key') if kind2 == 'trend' and x2 else None
     if ctk in ('up_weak', 'down_weak'):
@@ -534,8 +536,8 @@ def explain(a: dict) -> dict:
         if -0.05 < fr <= -0.01:
             notes.append(f'資金費率 {fr:+.4f}% 偏負，做空的人在付錢，有軋空的燃料。')
     caution = ' '.join(notes)
-    flip = ('出現反方向的 CVD 背離，或 OI 開始下降，偏見就會變弱或翻轉。' if b
-            else '等 CVD 出現背離，或 OI 帶著價格動起來，就會有方向。')
+    flip = ('CVD 轉成反方向同步，或 OI 開始下降，偏見就會變弱或翻轉。' if b
+            else '等 CVD 跟價格同步動起來，或 OI 帶著價格動，就會有方向。')
 
     short = [
         f"OI 近 1 小時 {_fmt(oi['chg_1h'])}，{state_word.replace(' ✓', '')}",
@@ -543,7 +545,7 @@ def explain(a: dict) -> dict:
         ('多空比 ' + f"{ls['now']:.2f}" + ('，' + ls['read'].split('→')[-1].strip() if ls.get('read') and '→' in ls['read'] else '')) if ls['now'] is not None else '多空比無資料',
     ]
     return {'head': head, 'steps': [{'t': '① OI', 'state': state_word, 'text': s1},
-                                    {'t': '② CVD 背離', 'state': (cv['contract']['name'] if cv['contract'] else '沒有明顯背離'), 'text': s2},
+                                    {'t': '② CVD', 'state': (a['cvd_trend']['name'] if a.get('cvd_trend') else '沒有明顯方向'), 'text': s2},
                                     {'t': '③ 多空比（輔助）', 'state': ({'long': '對多單有利', 'short': '對空單有利'}.get(ls.get('favors')) or '中性'), 'text': s3}],
             'conclusion': conclusion, 'caution': caution, 'flip': flip, 'short': short}
 
