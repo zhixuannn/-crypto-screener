@@ -119,7 +119,8 @@ def _clean_prefs(p) -> dict:
         min_score = 0
     return {'new': bool(p.get('new', True)), 'close': bool(p.get('close', True)),
             'strategies': strategies, 'timeframes': timeframes, 'min_score': min_score,
-            'score_mode': 'mix' if p.get('score_mode') == 'mix' else 'orig'}
+            'score_mode': 'mix' if p.get('score_mode') == 'mix' else 'orig',
+            'bot': bool(p.get('bot'))}     # 自動下單的「要下單嗎？」確認（只有登入交易日誌的裝置能開，網站那邊會擋）
 
 
 def subscribe(subscription: dict, prefs: dict) -> dict:
@@ -212,6 +213,20 @@ def notify(event: str, strategy: str, timeframe: str, score, title: str, body: s
     if not targets:
         return
     payload = {'title': title, 'body': body, 'url': '/', 'tag': f'{event}-{strategy}-{int(time.time())}'}
+    for uid, d in targets:
+        _pool.submit(_send_one, uid, d, payload)
+
+
+def notify_bot(title: str, body: str, url: str, tag: str):
+    """自動下單用：只發給有開「下單確認」的裝置。"""
+    try:
+        _load()
+    except Exception as e:
+        logger.warning(f'[推播] 準備失敗: {e}')
+        return
+    with _lock:
+        targets = [(uid, d) for uid, d in _subs.items() if (d.get('prefs') or {}).get('bot')]
+    payload = {'title': title, 'body': body, 'url': url, 'tag': tag}
     for uid, d in targets:
         _pool.submit(_send_one, uid, d, payload)
 
