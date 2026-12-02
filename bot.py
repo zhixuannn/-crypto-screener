@@ -387,18 +387,51 @@ def reject(tok):
 
 
 # ---------------------------------------------------------------- 4. 背景：結單、作廢
-def _pnl(ex, o):
-    """結單後的盈虧＝這段時間這個幣的已實現盈虧＋手續費＋資金費。"""
+def _close_info(ex, o):
+    """這筆倉位結單的資料：(淨盈虧, 平倉價, 說明)。
+    先看交易所的「倉位歷史」（有淨盈虧、平倉均價）；沒有再用收支明細，但一定要有「已實現盈虧」那一筆才算數
+    （只有手續費的話代表交易所還沒記好，回傳 None 等下次再算）。"""
+    sid = ex.market(o['symbol'])['id']
+    t0, now = int(o['opened_at']) - 120_000, int(time.time() * 1000)
+    want = 'LONG' if o['direction'] == 'long' else 'SHORT'
     try:
-        r = ex.swapV2PrivateGetUserIncome({'symbol': ex.market(o['symbol'])['id'], 'startTime': int(o['opened_at']) - 60_000,
-                                           'endTime': int(time.time() * 1000), 'limit': 1000})
-        data = r.get('data') or []
-        tot = sum(float(x.get('income') or 0) for x in data
-                  if x.get('incomeType') in ('REALIZED_PNL', 'TRADING_FEE', 'FUNDING_FEE'))
-        return round(tot, 4)
+        r = ex.swapV1PrivateGetTradePositionHistory({'symbol': sid, 'startTs': t0, 'endTs': now})
+        hist = ((r.get('data') or {}).get('positionHistory')) or []
+        hist = [h for h in hist if (h.get('positionSide') in (want, 'BOTH')) and int(h.get('openTime') or 0) >= t0]
+        if hist:
+            h = max(hist, key=lambda x: int(x.get('updateTime') or 0))
+            net = h.get('netProfit')
+            if net is not None:
+                exit_px = float(h.get('avgClosePrice') or 0) or None
+                note = (f"平倉 {exit_px:.6g}・" if exit_px else '') + f"已實現 {float(h.get('realisedProfit') or 0):+.2f}・" \
+                       f"手續費 {float(h.get('positionCommission') or 0):+.2f}・資金費 {float(h.get('totalFunding') or 0):+.2f}"
+                return round(float(net), 4), exit_px, note
     except Exception as e:
-        logger.info(f'[自動下單] 盈虧抓不到: {e}')
+        logger.info(f'[自動下單] 倉位歷史抓不到: {e}')
+    try:
+        r = ex.swapV2PrivateGetUserIncome({'symbol': sid, 'startTime': t0, 'endTime': now, 'limit': 1000})
+        data = r.get('data') or []
+        part = {k: sum(float(x.get('income') or 0) for x in data if x.get('incomeType') == k)
+                for k in ('REALIZED_PNL', 'TRADING_FEE', 'FUNDING_FEE')}
+        if not any(x.get('incomeType') == 'REALIZED_PNL' for x in data):
+            return None, None, '交易所還沒記好已實現盈虧'
+        note = f"已實現 {part['REALIZED_PNL']:+.2f}・手續費 {part['TRADING_FEE']:+.2f}・資金費 {part['FUNDING_FEE']:+.2f}"
+        return round(sum(part.values()), 4), None, note
+    except Exception as e:
+        logger.info(f'[自動下單] 收支明細抓不到: {e}')
+        return None, None, '盈虧抓不到'
+
+
+def _result(o, pnl, exit_px):
+    """止盈還是止損：有平倉價就看比較靠近止盈還是止損；沒有才看盈虧正負。"""
+    if exit_px and o.get('tp') and o.get('sl'):
+        return 'tp' if abs(exit_px - o['tp']) < abs(exit_px - o['sl']) else 'sl'
+    if pnl is None:
         return None
+    return 'tp' if pnl > 0 else 'sl'
+
+
+WAIT_PNL_MS = 20 * 60_000   # 倉位不見後最多等 20 分鐘讓交易所記好盈虧
 
 
 def tick():
@@ -410,16 +443,29 @@ def tick():
         if sig and sig.get('status') != 'open':
             _update(o['id'], status='expired', reason='網站那筆訊號已經結單')
     placed = [o for o in _list("status = 'placed'") if now - (o['opened_at'] or now) > 60_000]
-    if not placed:
+    recheck = [o for o in _list("status = 'closed' AND (reason IS NULL OR reason = '') AND closed_at > ?",
+                                (now - 3 * 86400_000,))]
+    if not placed and not recheck:
         return
     ex = _client()
+    for o in recheck:   # 舊版只看收支明細、可能把止盈算成止損：重新算一次（不推播）
+        pnl, exit_px, note = _close_info(ex, o)
+        if pnl is not None:
+            _update(o['id'], pnl=pnl, result=_result(o, pnl, exit_px), reason=note)
+    if not placed:
+        return
     pos = _open_positions(ex)
     for o in placed:
         if any(s == o['symbol'] and side == _pos_side(o['direction']) for s, side, _ in pos):
             continue
-        pnl = _pnl(ex, o)
-        res = None if pnl is None else ('tp' if pnl > 0 else 'sl')
-        o = _update(o['id'], status='closed', closed_at=now, pnl=pnl, result=res)
+        gone = o.get('closed_at') or now
+        if not o.get('closed_at'):
+            o = _update(o['id'], closed_at=now)          # 第一次發現倉位不見：先記時間
+        pnl, exit_px, note = _close_info(ex, o)
+        if pnl is None and now - gone < WAIT_PNL_MS:
+            continue                                     # 交易所還沒記好，下一分鐘再算
+        res = _result(o, pnl, exit_px)
+        o = _update(o['id'], status='closed', closed_at=gone, pnl=pnl, result=res, reason=note)
         try:
             import push
             base = o['symbol'].split('/')[0]
