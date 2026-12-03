@@ -743,6 +743,7 @@
             <div class="section-head"><span class="sh-left">依紅綠燈看績效<span class="count">訊號當下 15m/30m/1H/4H/D 偏見，跟訊號同方向＝順勢</span></span></div>
             <div class="panel" id="byLightsBox"><div class="empty">載入中...</div></div>
             <div class="panel st-gap"><div class="chart-title">日線偏見：順勢還是逆勢<span class="count">順勢＝日偏見偏多時做多、偏空時做空</span></div><div id="biasDBox"></div></div>
+            <div class="panel st-gap"><div class="chart-title">回採 vs 突破當根<span class="count">回採＝BOS 之後價格回到訂單塊才進場；突破當根＝BOS 那一根就直接進場</span></div><div id="retestBox"></div></div>
 
             <div class="section-head"><span class="sh-left">單子本身</span></div>
             <div class="two-col">
@@ -2147,6 +2148,12 @@
                 var db = bw.all.win_rate - ba.all.win_rate;
                 pts.push(stPt('🧭', '<b>日線偏見' + (Math.abs(db) < ST_MIN_DIFF ? '順勢、逆勢差不多' : db > 0 ? '順勢比較好' : '逆勢反而比較好') + '</b>：順勢 ' + stG(bw.all) + '；逆勢 ' + stG(ba.all), 'quality', Math.abs(db) < ST_MIN_DIFF));
             }
+            // 回採 vs 突破當根
+            var rtA = (e.retest || []).filter(function(x) { return x.label.indexOf('回採') >= 0; })[0], rtB = (e.retest || []).filter(function(x) { return x.label.indexOf('突破') >= 0; })[0];
+            if (rtA && rtB && rtA.all.n >= ST_MIN_N && rtB.all.n >= ST_MIN_N) {
+                var dr = rtA.all.win_rate - rtB.all.win_rate;
+                pts.push(stPt('🔁', '<b>' + (Math.abs(dr) < ST_MIN_DIFF ? '回採、突破當根差不多' : dr > 0 ? '回採進場比較好' : '突破當根反而比較好') + '</b>：回採 ' + stG(rtA.all) + '；突破當根 ' + stG(rtB.all), 'quality', Math.abs(dr) < ST_MIN_DIFF));
+            }
             // 分數含數據（測試）：高分區（70 以上）勝率比一比
             var cmpHi = (e.score_cmp || []).filter(function(x) { return x.label === '70-100'; })[0];
             if (cmpHi && cmpHi.orig.n >= 20 && cmpHi.mix.n >= 20) {
@@ -2478,6 +2485,15 @@
             }).join('');
             return '<div class="st-scroll"><table class="st-table"><thead><tr><th>' + escapeHtml(head || '') + '</th><th>做多</th><th>做空</th><th>合計</th><th>總R</th></tr></thead><tbody>' + b + '</tbody></table></div>';
         }
+        function retestHtml(e) {
+            var rows = e.retest || [], need = 30;
+            var g = function(lab) { return (rows.filter(function(x) { return x.label.indexOf(lab) >= 0; })[0] || { all: { n: 0 } }).all; };
+            var have = Math.min(g('回採').n || 0, g('突破').n || 0);
+            return '<div class="lights-sub">只記錄、不擋訊號。上線後的新 3+1 訊號才有。</div>' +
+                   (rows.length ? dirTable(rows, '進場方式') : NO_DATA) +
+                   '<div class="div-prog">兩邊各要累積 <b>' + need + ' 筆</b>才比較準　目前 ' + have + ' / ' + need +
+                   '<div class="bar"><i style="width:' + Math.min(100, have / need * 100).toFixed(0) + '%"></i></div></div>';
+        }
         var cvdVer = 'new';
         try { cvdVer = localStorage.getItem('xuanCvdVer') === 'old' ? 'old' : 'new'; } catch (err) {}
         function cvdDivHtml(e) {
@@ -2552,6 +2568,7 @@
             document.getElementById('dataRelBox').innerHTML = '<div class="lights-sub">共 ' + (e.n_data || 0) + ' 筆有數據紀錄</div>' + groupTable(e.data_rel, '訊號當下的數據');
             document.getElementById('lightsXBox').innerHTML = crossTable(e.lights_x, '紅綠燈順勢燈數');
             document.getElementById('biasDBox').innerHTML = dirTable(e.bias_d, '日線偏見');
+            document.getElementById('retestBox').innerHTML = retestHtml(e);
             document.getElementById('scoreXBox').innerHTML = crossTable(e.score_x, '分數');
             var q = e.quadrant || {}, z = e.zone || {};
             document.getElementById('dataDetailBox').innerHTML =
