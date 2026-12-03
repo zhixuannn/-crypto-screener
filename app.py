@@ -402,6 +402,11 @@ def process_liq_signals(symbol: str, signals: list, timeframe: str) -> dict:
         snapshot.capture_entry(signal_id, symbol, timeframe, signal.candle_time)
         counts['found'] += 1
         _push_new('liq', symbol, signal, timeframe)
+        try:   # 自動下單（測試）：流動性也推播問要不要下單
+            bot.on_signal(symbol, signal.direction, signal.entry_price, signal.sl_price, signal.tp_price,
+                          signal.candle_time, timeframe, None, strategy='liq')
+        except Exception as e:
+            logger.warning(f'[自動下單] 流動性訊號處理失敗: {e}')
         logger.info(f'[{tf_label(timeframe, "liq")}] 新訊號: {symbol} {signal.direction} @ {signal.entry_price} SL {signal.sl_price}')
         if timeframe in LIQ_NOTIFY_TIMEFRAMES:
             message = notifier.format_signal_message(
@@ -973,7 +978,7 @@ def api_bot_order(tok):
 
 @app.route('/api/bot/order/<tok>/confirm', methods=['POST'])
 def api_bot_confirm(tok):
-    return _bot_guard() or jsonify(bot.confirm(tok))
+    return _bot_guard() or jsonify(bot.confirm(tok, request.get_json(force=True, silent=True) or {}))
 
 
 @app.route('/api/bot/order/<tok>/reject', methods=['POST'])
