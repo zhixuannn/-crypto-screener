@@ -666,6 +666,7 @@ def _extra_stats(rows) -> dict:
     lights_x = {}
     score_x = {}
     bias_done = {}
+    bias_d_tbl = {}                      # 日線偏見：順勢／逆勢／無偏見
     warn_any, warn_by, warn_n = {}, {k: {} for k, _ in WARN_TYPES}, {}
     cmp_o, cmp_m = {}, {}
     mfe_loss, mae_win = {}, {}
@@ -710,6 +711,15 @@ def _extra_stats(rows) -> dict:
                 if lim is None or mins < lim:
                     hold[t][lab] = hold[t].get(lab, 0) + 1
                     break
+
+        try:   # 日線偏見順勢還是逆勢（從評分明細）
+            bd = next((it.get('n') for it in (json.loads(r['score_detail']) if r['score_detail'] else [])
+                       if isinstance(it, dict) and it.get('k') == 'bias_d'), None)
+        except Exception:
+            bd = None
+        bdk = {'順勢': 'with', '逆勢': 'against', '無偏見': 'none'}.get(bd)
+        if bdk:
+            _dir_add(bias_d_tbl, bdk, d, win, rm)
 
         done = bool(r['warning'] and '偏見已完成' in r['warning'])
         bias_done.setdefault('已完成' if done else '未完成', _G()).add(win, rm)
@@ -818,6 +828,7 @@ def _extra_stats(rows) -> dict:
                  'loss': [{'label': lab, 'n': hold['loss'].get(lab, 0)} for _, lab in _HOLD],
                  'win_median': med(hold_min['win']), 'loss_median': med(hold_min['loss'])},
         'bias_done': [bias_done[k].out(k) for k in ('未完成', '已完成') if k in bias_done],
+        'bias_d': _dir_table(bias_d_tbl, [('with', '順勢'), ('against', '逆勢'), ('none', '無偏見')]),
         'score_cmp': [{'label': k, 'orig': cmp_o[k].out() if k in cmp_o else {'n': 0, 'win_rate': None, 'r': 0},
                        'mix': cmp_m[k].out() if k in cmp_m else {'n': 0, 'win_rate': None, 'r': 0}}
                       for k in ('70-100', '50-69', '30-49', '0-29') if k in cmp_o or k in cmp_m],
