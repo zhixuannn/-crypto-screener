@@ -742,6 +742,7 @@
 
             <div class="section-head"><span class="sh-left">依紅綠燈看績效<span class="count">訊號當下 15m/30m/1H/4H/D 偏見，跟訊號同方向＝順勢</span></span></div>
             <div class="panel" id="byLightsBox"><div class="empty">載入中...</div></div>
+            <div class="panel st-gap"><div class="chart-title">日線偏見：順勢還是逆勢<span class="count">順勢＝日偏見偏多時做多、偏空時做空</span></div><div id="biasDBox"></div></div>
 
             <div class="section-head"><span class="sh-left">單子本身</span></div>
             <div class="two-col">
@@ -2140,6 +2141,12 @@
                     pts.push(stPt('↕', '<b>' + (dd > 0 ? '做空比做多好' : '做多比做空好') + '</b>：' + hi.label + ' ' + stG(hi) + '；' + lo.label + ' ' + stG(lo), 'key'));
                 } else pts.push(stPt('↕', '做多、做空差不多（' + stPct(L.win_rate) + ' vs ' + stPct(S.win_rate) + '）', 'key', true));
             }
+            // 日線偏見順勢 vs 逆勢
+            var bw = (e.bias_d || []).filter(function(x) { return x.label === '順勢'; })[0], ba = (e.bias_d || []).filter(function(x) { return x.label === '逆勢'; })[0];
+            if (bw && ba && bw.all.n >= ST_MIN_N && ba.all.n >= ST_MIN_N) {
+                var db = bw.all.win_rate - ba.all.win_rate;
+                pts.push(stPt('🧭', '<b>日線偏見' + (Math.abs(db) < ST_MIN_DIFF ? '順勢、逆勢差不多' : db > 0 ? '順勢比較好' : '逆勢反而比較好') + '</b>：順勢 ' + stG(bw.all) + '；逆勢 ' + stG(ba.all), 'quality', Math.abs(db) < ST_MIN_DIFF));
+            }
             // 分數含數據（測試）：高分區（70 以上）勝率比一比
             var cmpHi = (e.score_cmp || []).filter(function(x) { return x.label === '70-100'; })[0];
             if (cmpHi && cmpHi.orig.n >= 20 && cmpHi.mix.n >= 20) {
@@ -2544,6 +2551,7 @@
 
             document.getElementById('dataRelBox').innerHTML = '<div class="lights-sub">共 ' + (e.n_data || 0) + ' 筆有數據紀錄</div>' + groupTable(e.data_rel, '訊號當下的數據');
             document.getElementById('lightsXBox').innerHTML = crossTable(e.lights_x, '紅綠燈順勢燈數');
+            document.getElementById('biasDBox').innerHTML = dirTable(e.bias_d, '日線偏見');
             document.getElementById('scoreXBox').innerHTML = crossTable(e.score_x, '分數');
             var q = e.quadrant || {}, z = e.zone || {};
             document.getElementById('dataDetailBox').innerHTML =
