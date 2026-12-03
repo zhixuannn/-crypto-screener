@@ -22,6 +22,8 @@ class Signal:
     sl_price: float
     tp_price: float
     candle_time: int      # 觸發訊號那根K棒的時間戳 (毫秒)
+    retest: Optional[bool] = None    # True＝回採進場（BOS 之後才進場）；False＝突破當根（BOS 同一根就進場）；None＝舊狀態不知道
+    wait_bars: Optional[int] = None  # BOS 之後等了幾根K棒才進場（當根＝0）
 
 
 def new_state(swing_len: int = 5) -> dict:
@@ -35,6 +37,7 @@ def new_state(swing_len: int = 5) -> dict:
         'trend_bias': 0,
         'entry_bull_top': [], 'entry_bull_bot': [], 'entry_bull_used': [],
         'entry_bear_top': [], 'entry_bear_bot': [], 'entry_bear_used': [],
+        'entry_bull_t': [], 'entry_bear_t': [],   # 每個訂單塊是哪一根K棒 BOS/CHoCH 時存進來的（算回採用）
         'bull_choch_flag': False, 'bull_fvg_flag': False, 'bull_bos_flag': False,
         'bear_choch_flag': False, 'bear_fvg_flag': False, 'bear_bos_flag': False,
     }
@@ -48,6 +51,15 @@ def state_from_json(state_json: str) -> dict:
     return json.loads(state_json)
 
 
+def _retest(bos_t, ts, buf):
+    """(回採嗎, 等了幾根)。BOS 跟進場同一根＝突破當根；之後的K棒才進場＝回採（前一根收盤已經回到訂單塊裡）。"""
+    if bos_t is None:
+        return None, None
+    step = (buf[-1][0] - buf[-2][0]) if len(buf) >= 2 else 0
+    wait = int(round((ts - bos_t) / step)) if step > 0 else None
+    return ts > bos_t, wait
+
+
 def advance_state(state: dict, candles: list, rr: float = 1.0):
     """
     把一批「新出現的、已收盤的」K棒依序餵進狀態裡繼續運算。
@@ -58,6 +70,14 @@ def advance_state(state: dict, candles: list, rr: float = 1.0):
     buf = state['buffer']
     signals = []
     required_len = max(swing_len + 1, 3)
+    # 舊版存下來的狀態沒有 entry_*_t：補 None 對齊（那幾個訂單塊不知道 BOS 時間，進場時回採記成「不知道」）
+    for side in ('bull', 'bear'):
+        tl = state.setdefault(f'entry_{side}_t', [])
+        n_ob = len(state[f'entry_{side}_top'])
+        if len(tl) < n_ob:
+            tl.extend([None] * (n_ob - len(tl)))
+        elif len(tl) > n_ob:
+            del tl[n_ob:]
 
     for candle in candles:
         buf.append(list(candle[:5]))
@@ -128,10 +148,12 @@ def advance_state(state: dict, candles: list, rr: float = 1.0):
                 state['entry_bull_top'].insert(0, sh['ob_bar_high'])
                 state['entry_bull_bot'].insert(0, sh['ob_bar_low'])
                 state['entry_bull_used'].insert(0, False)
+                state['entry_bull_t'].insert(0, ts)
                 if len(state['entry_bull_top']) > ENTRY_OB_CAP:
                     state['entry_bull_top'].pop()
                     state['entry_bull_bot'].pop()
                     state['entry_bull_used'].pop()
+                    state['entry_bull_t'].pop()
 
         sw_low = state['swing_low']
         if sw_low is not None and not sw_low['crossed'] and prev_close is not None:
@@ -144,10 +166,12 @@ def advance_state(state: dict, candles: list, rr: float = 1.0):
                 state['entry_bear_top'].insert(0, sw_low['ob_bar_high'])
                 state['entry_bear_bot'].insert(0, sw_low['ob_bar_low'])
                 state['entry_bear_used'].insert(0, False)
+                state['entry_bear_t'].insert(0, ts)
                 if len(state['entry_bear_top']) > ENTRY_OB_CAP:
                     state['entry_bear_top'].pop()
                     state['entry_bear_bot'].pop()
                     state['entry_bear_used'].pop()
+                    state['entry_bear_t'].pop()
 
         # ---- FVG ----
         bull_fvg = bear_fvg = False
@@ -165,10 +189,10 @@ def advance_state(state: dict, candles: list, rr: float = 1.0):
         # ---- 四條件旗標 (反方向CHoCH才重置) ----
         if bear_choch:
             state['bull_choch_flag'] = state['bull_fvg_flag'] = state['bull_bos_flag'] = False
-            state['entry_bull_top'].clear(); state['entry_bull_bot'].clear(); state['entry_bull_used'].clear()
+            state['entry_bull_top'].clear(); state['entry_bull_bot'].clear(); state['entry_bull_used'].clear(); state['entry_bull_t'].clear()
         if bull_choch:
             state['bear_choch_flag'] = state['bear_fvg_flag'] = state['bear_bos_flag'] = False
-            state['entry_bear_top'].clear(); state['entry_bear_bot'].clear(); state['entry_bear_used'].clear()
+            state['entry_bear_top'].clear(); state['entry_bear_bot'].clear(); state['entry_bear_used'].clear(); state['entry_bear_t'].clear()
 
         if bull_choch: state['bull_choch_flag'] = True
         if bull_fvg: state['bull_fvg_flag'] = True
@@ -188,7 +212,9 @@ def advance_state(state: dict, candles: list, rr: float = 1.0):
                 sl = state['entry_bull_bot'][1] if len(state['entry_bull_bot']) > 1 else state['entry_bull_bot'][0]
                 risk = c - sl
                 tp = c + risk * rr
-                signals.append(Signal(direction='long', entry_price=c, sl_price=sl, tp_price=tp, candle_time=ts))
+                rt, wb = _retest(state['entry_bull_t'][0], ts, buf)
+                signals.append(Signal(direction='long', entry_price=c, sl_price=sl, tp_price=tp, candle_time=ts,
+                                      retest=rt, wait_bars=wb))
 
         if bear_trend_confirmed and state['entry_bear_bot'] and prev_close is not None:
             ob_bot = state['entry_bear_bot'][0]
@@ -197,7 +223,9 @@ def advance_state(state: dict, candles: list, rr: float = 1.0):
                 sl = state['entry_bear_top'][1] if len(state['entry_bear_top']) > 1 else state['entry_bear_top'][0]
                 risk = sl - c
                 tp = c - risk * rr
-                signals.append(Signal(direction='short', entry_price=c, sl_price=sl, tp_price=tp, candle_time=ts))
+                rt, wb = _retest(state['entry_bear_t'][0], ts, buf)
+                signals.append(Signal(direction='short', entry_price=c, sl_price=sl, tp_price=tp, candle_time=ts,
+                                      retest=rt, wait_bars=wb))
 
     state['buffer'] = buf
     return state, signals
