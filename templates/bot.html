@@ -29,7 +29,7 @@
     .note { border-radius: 12px; padding: 9px 11px; font-size: 13px; margin: 12px 0; line-height: 1.55; }
     .note.ok { background: rgba(43,212,139,.10); border: 1px solid rgba(43,212,139,.4); }
     .note.bad { background: rgba(255,90,110,.08); border: 1px solid rgba(255,90,110,.35); }
-    .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
     .btn { border: 0; border-radius: 12px; padding: 12px; font-size: 15px; font-weight: 800; cursor: pointer; font-family: inherit; }
     .btn.go { background: var(--long); color: #04130C; } .btn.no { background: none; border: 1px solid #3A4A63; color: #AEB7C8; }
     .btn:disabled { opacity: .5; cursor: default; }
@@ -53,6 +53,17 @@
     .s-x { background: var(--border); color: var(--text-dim); } .s-fail { background: rgba(255,90,110,.08); color: var(--short); }
     td a { color: var(--accent); }
     .why { font-size: 11px; color: var(--text-dim); white-space: normal; max-width: 260px; }
+    .seg { display: flex; gap: 4px; flex: 1; } .bar .seg { flex: 0 0 auto; margin-left: auto; }
+    .seg button { flex: 1; background: none; border: 1px solid var(--border); color: #AEB7C8; border-radius: 9px; padding: 7px 10px; font-size: 13px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+    .bar .seg button { padding: 3px 10px; font-size: 12px; border-radius: 999px; }
+    .seg button.on { border-color: var(--accent); background: rgba(125,211,252,.12); color: var(--accent); font-weight: 700; }
+    .seg button:disabled { opacity: .35; cursor: default; }
+    #cfChart { width: 100%; height: 230px; display: block; }
+    .scl { display: flex; flex-direction: column; gap: 6px; }
+    .sci { display: grid; grid-template-columns: 1fr auto; font-size: 12.5px; row-gap: 3px; }
+    .scb { grid-column: 1 / 3; height: 5px; background: var(--border); border-radius: 9px; overflow: hidden; } .scb i { display: block; height: 100%; background: var(--long); }
+    .note.warn { background: rgba(245,184,65,.1); border: 1px solid rgba(245,184,65,.35); color: var(--gold); margin-bottom: 0; }
+    .mm { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: rgba(125,211,252,.14); color: var(--accent); }
     @media (max-width: 760px) { .kp { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -76,8 +87,9 @@
     </div>
     <div class="card"><h2>每一筆</h2><div class="tw" id="list"><div class="small">載入中…</div></div></div>
     <div class="small">
-        規則：3+1 的 5m、15m 訊號，台灣時間 8:00～24:00 才問。每筆止損時虧 <b id="riskTxt">10</b> 模擬金；逐倉；槓桿上限 100 倍，會自動降到強平價至少比止損遠一倍，也不超過該幣的上限。
-        同一個幣同方向已經有倉位就不問。要收到「要下單嗎？」的推播，請在網站的「設定 → 手機通知」打開「下單確認」。
+        規則：3+1 和流動性的 5m、15m 訊號，台灣時間 8:00～24:00 才問。預設掛限價單在訊號入場價，網站那筆訊號結單前沒成交就自動撤單；
+        每筆風險預設 <b id="riskTxt">10</b> 模擬金（確認頁可改 5／10／20），止盈 1R／1.5R／2R；全倉，槓桿開到該幣上限（最多 100 倍）。
+        同一個幣同方向已經有倉位或掛單就不問。要收到「要下單嗎？」的推播，請在網站的「設定 → 手機通知」打開「下單確認」。
     </div>
     {% endif %}
 </div>
@@ -92,7 +104,7 @@ function api(url, body) {
     return fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then(function(r) { return r.json(); });
 }
-var ST = { pending: ['等你確認', 's-pending'], placed: ['持倉中', 's-placed'], expired: ['已作廢', 's-x'], rejected: ['你按了不要', 's-x'], failed: ['下單失敗', 's-fail'] };
+var ST = { pending: ['等你確認', 's-pending'], working: ['掛單中', 's-pending'], placed: ['持倉中', 's-placed'], expired: ['已作廢', 's-x'], rejected: ['你按了不要', 's-x'], failed: ['下單失敗', 's-fail'] };
 function stHtml(o) {
     if (o.status === 'closed') return o.result === 'tp' ? '<span class="st s-tp">止盈</span>' : o.result === 'sl' ? '<span class="st s-sl">止損</span>' : '<span class="st s-x">已結單</span>';
     var s = ST[o.status] || [o.status, 's-x'];
@@ -101,48 +113,141 @@ function stHtml(o) {
 function sigHtml(s) { return s === 'tp_hit' ? '<span class="pos">止盈 +1R</span>' : s === 'sl_hit' ? '<span class="neg">止損 −1R</span>' : s === 'open' ? '<span class="dim">進行中</span>' : '<span class="dim">—</span>'; }
 
 // ---- 確認頁
+var CF = { j: null, et: 'limit', risk: 10, rr: 1, tf: null, candles: null };
+function cfPlan() {
+    var j = CF.j, o = j.order, L = o.direction === 'long';
+    var p = CF.et === 'market' && j.price ? j.price : o.entry, dist = Math.abs(p - o.sl);
+    if (!dist) return null;
+    var qty = CF.risk / dist, lev = Math.max(1, Math.min(100, j.max_lev || 100)), notional = qty * p;
+    return { p: p, qty: qty, lev: lev, notional: notional, margin: notional / lev, tp: p + (L ? 1 : -1) * CF.rr * dist, slp: (o.sl - p) / p * 100 };
+}
+function seg(name, items, cur) {
+    return '<div class="seg" data-seg="' + name + '">' + items.map(function(x) {
+        return '<button type="button" data-v="' + x[0] + '" class="' + (String(x[0]) === String(cur) ? 'on' : '') + '"' + (x[2] ? ' disabled' : '') + '>' + x[1] + '</button>';
+    }).join('') + '</div>';
+}
 function loadConfirm() {
     var box = document.getElementById('confirmBox');
     if (!TOK) return;
     box.innerHTML = '<div class="card"><div class="small">載入中…</div></div>';
     api('/api/bot/order/' + encodeURIComponent(TOK)).then(function(j) {
         if (!j.ok) { box.innerHTML = '<div class="card"><h2>找不到這筆</h2><div class="small">' + esc(j.error) + '</div></div>'; return; }
-        var o = j.order, L = o.direction === 'long', pl = j.plan;
-        var slp = (o.sl - o.entry) / o.entry * 100, tpp = (o.tp - o.entry) / o.entry * 100;
-        var h = '<div class="card"><div class="bar" style="margin-bottom:6px"><b style="font-size:19px">' + esc(o.symbol.split('/')[0]) + '</b><span class="side ' + (L ? 'long' : 'short') + '">' + (L ? '▲ 做多' : '▼ 做空') + '</span>' +
-                '<span class="small">3+1・' + esc(o.timeframe) + '・' + tm(o.created_at) + (o.score != null ? '・' + o.score + ' 分' : '') + '</span></div>' +
-                '<div class="row"><span class="dim">入場價</span><span class="mono">' + px(o.entry) + '</span></div>' +
-                '<div class="row"><span class="dim">止損</span><span class="mono neg">' + px(o.sl) + '（' + slp.toFixed(2) + '%）</span></div>' +
-                '<div class="row"><span class="dim">止盈</span><span class="mono pos">' + px(o.tp) + '（' + (tpp > 0 ? '+' : '') + tpp.toFixed(2) + '%）</span></div>' +
-                '<div class="row"><span class="dim">每筆風險</span><span class="mono">' + j.risk + ' 模擬金</span></div>';
-        if (o.status === 'pending' && pl) {
-            h += '<div class="row"><span class="dim">數量（照現價算）</span><span class="mono">' + Number(pl.qty).toPrecision(4) + '（約 ' + pl.notional.toFixed(0) + ' 模擬金）</span></div>' +
-                 '<div class="row"><span class="dim">槓桿／保證金</span><span class="mono">' + pl.lev + ' 倍・約 ' + pl.margin.toFixed(1) + '</span></div>';
-        } else if (o.qty) {
-            h += '<div class="row"><span class="dim">數量</span><span class="mono">' + o.qty + (o.leverage ? '・' + o.leverage + ' 倍' : '') + '</span></div>';
-        }
-        if (j.price) h += '<div class="row"><span class="dim">現在價格</span><span class="mono">' + px(j.price) + '</span></div>';
-        if (o.fill_price) h += '<div class="row"><span class="dim">成交價</span><span class="mono">' + px(o.fill_price) + '</span></div>';
-        if (o.status === 'pending' && j.can) {
-            h += '<div class="note ok">✅ 還能下：' + esc(j.why) + '</div><div class="btns"><button class="btn go" id="goBtn" type="button">下單</button><button class="btn no" id="noBtn" type="button">不要</button></div>' +
-                 '<div class="small" style="margin-top:10px">按「下單」時會再檢查一次價格。市價進場，依實際價格重算數量，同時掛上止損、止盈。</div>';
-        } else {
-            var good = o.status === 'placed' || o.status === 'closed';
-            h += '<div class="note ' + (good ? 'ok' : 'bad') + '">' + (o.status === 'pending' ? '⚠ 現在不能下：' + esc(j.why) : stHtml(o) + '　' + esc(o.reason || (o.status === 'placed' ? '已下單，止損止盈已掛好' : ''))) + '</div>';
-        }
-        box.innerHTML = h + '</div>';
-        var go = document.getElementById('goBtn'), no = document.getElementById('noBtn');
-        if (go) go.onclick = function() {
-            go.disabled = no.disabled = true; go.textContent = '下單中…';
-            api('/api/bot/order/' + encodeURIComponent(TOK) + '/confirm', {}).then(function(r) {
-                if (!r.ok) alertBox('下單沒成功：' + (r.error || '')); loadConfirm(); loadState();
-            }).catch(function() { alertBox('連線失敗，請重新整理再看一次狀態'); });
-        };
-        if (no) no.onclick = function() {
-            go.disabled = no.disabled = true;
-            api('/api/bot/order/' + encodeURIComponent(TOK) + '/reject', {}).then(function() { loadConfirm(); loadState(); });
-        };
+        CF.j = j; CF.risk = j.risk || 10;
+        if (!CF.tf) CF.tf = j.order.timeframe === '15m' ? '15m' : '5m';
+        if (!j.mkt_ok) CF.et = 'limit';
+        renderConfirm(); loadChart();
     }).catch(function() { box.innerHTML = '<div class="card"><div class="small">載入失敗，重新整理再試一次</div></div>'; });
+}
+function renderConfirm() {
+    var box = document.getElementById('confirmBox'), j = CF.j, o = j.order, L = o.direction === 'long';
+    var pending = o.status === 'pending', pl = pending ? cfPlan() : null;
+    var strat = o.strategy === 'liq' ? '流動性' : '3+1';
+    var h = '<div class="card"><div class="bar"><b style="font-size:19px">' + esc(o.symbol.split('/')[0]) + '</b><span class="side ' + (L ? 'long' : 'short') + '">' + (L ? '▲ 做多' : '▼ 做空') + '</span>' +
+            '<span class="small">' + strat + '・' + esc(o.timeframe) + '・' + tm(o.created_at) + (o.score != null ? '・<b style="color:var(--text)">' + o.score + ' 分</b>' : '') + '</span></div></div>';
+    // 盤面
+    h += '<div class="card"><div class="bar" style="margin-bottom:6px"><b>盤面</b>' + seg('tf', [['5m', '5m'], ['15m', '15m'], ['1h', '1H']], CF.tf) + '</div><svg id="cfChart"><text x="50%" y="50%" text-anchor="middle" style="fill:var(--text-dim);font-size:12px">K 線載入中…</text></svg></div>';
+    // 分數明細
+    var sc = j.score || {}, det = sc.detail || [];
+    if (det.length) {
+        h += '<div class="card"><div class="bar" style="margin-bottom:6px"><b>3+1 分數明細</b><span class="small">' + (sc.total != null ? sc.total + ' / ' + (sc.max || 100) : '') + '</span></div><div class="scl">' +
+             det.map(function(it) {
+                 var pct = it.m ? Math.max(0, Math.min(100, it.s / it.m * 100)) : 0, col = it.n === '逆勢' ? 'neg' : it.n === '順勢' ? 'pos' : 'dim';
+                 return '<div class="sci"><span>' + esc(it.l || it.k) + (it.n ? ' <span class="' + col + '">' + esc(it.n) + '</span>' : '') + '</span><span class="mono">' + it.s + '/' + it.m + '</span><div class="scb"><i style="width:' + pct.toFixed(0) + '%"></i></div></div>';
+             }).join('') + '</div>' + (sc.warning ? '<div class="note warn">⚠ ' + esc(sc.warning) + '</div>' : '') + '</div>';
+    } else if (o.strategy === 'liq') {
+        h += '<div class="card"><b>分數</b><div class="small" style="margin-top:4px">流動性策略沒有分數。</div></div>';
+    }
+    // 選項
+    if (pending) {
+        h += '<div class="card"><b>下單選項</b>' +
+             '<div class="small" style="margin:10px 0 4px">進場方式</div>' + seg('et', [['limit', '掛限價 ' + px(o.entry)], ['market', '市價馬上進', !j.mkt_ok]], CF.et) +
+             '<div class="small" style="margin:10px 0 4px">這筆風險（模擬金）</div>' + seg('risk', (j.risks || [5, 10, 20]).map(function(r) { return [r, String(r)]; }), CF.risk) +
+             '<div class="small" style="margin:10px 0 4px">止盈倍數</div>' + seg('rr', (j.rrs || [1, 1.5, 2]).map(function(r) { return [r, r + 'R']; }), CF.rr) +
+             (!j.mkt_ok && j.mkt_why ? '<div class="small" style="margin-top:6px">' + esc(j.mkt_why) + '</div>' : '') + '</div>';
+    }
+    // 數字
+    h += '<div class="card">';
+    if (pl) {
+        var tpp = (pl.tp - pl.p) / pl.p * 100;
+        h += '<div class="row"><span class="dim">' + (CF.et === 'limit' ? '掛單價' : '進場（照現價）') + '</span><span class="mono" style="color:var(--accent)">' + px(pl.p) + '</span></div>' +
+             '<div class="row"><span class="dim">止損</span><span class="mono neg">' + px(o.sl) + '（' + pl.slp.toFixed(2) + '%）</span></div>' +
+             '<div class="row"><span class="dim">止盈（' + CF.rr + 'R）</span><span class="mono pos">' + px(pl.tp) + '（' + (tpp > 0 ? '+' : '') + tpp.toFixed(2) + '%）</span></div>' +
+             '<div class="row"><span class="dim">數量</span><span class="mono">' + Number(pl.qty).toPrecision(4) + '（約 ' + pl.notional.toFixed(0) + '）</span></div>' +
+             '<div class="row"><span class="dim">止損時虧／止盈時賺</span><span class="mono"><span class="neg">−' + CF.risk + '</span>／<span class="pos">+' + (CF.risk * CF.rr).toFixed(CF.rr % 1 ? 1 : 0) + '</span></span></div>' +
+             '<div class="row"><span class="dim">保證金</span><span class="mono"><span class="mm">全倉</span> ' + pl.lev + ' 倍・約 ' + pl.margin.toFixed(1) + '</span></div>';
+    } else {
+        h += '<div class="row"><span class="dim">入場價</span><span class="mono">' + px(o.entry) + '</span></div>' +
+             '<div class="row"><span class="dim">止損</span><span class="mono neg">' + px(o.sl) + '</span></div>' +
+             '<div class="row"><span class="dim">止盈' + (o.rr ? '（' + o.rr + 'R）' : '') + '</span><span class="mono pos">' + px(o.tp_used || o.tp) + '</span></div>';
+        if (o.qty && o.status !== 'expired' && o.status !== 'rejected') h += '<div class="row"><span class="dim">數量／槓桿</span><span class="mono">' + o.qty + (o.leverage ? '・' + o.leverage + ' 倍' + (o.margin_mode === 'cross' ? '全倉' : '') : '') + '</span></div>';
+        if (o.fill_price) h += '<div class="row"><span class="dim">成交價</span><span class="mono">' + px(o.fill_price) + '</span></div>';
+    }
+    if (j.price) h += '<div class="row"><span class="dim">現在價格</span><span class="mono">' + px(j.price) + '</span></div>';
+    h += '</div>';
+    if (pending && j.can) {
+        h += '<div class="note ok">✅ ' + esc(CF.et === 'market' ? j.mkt_why : j.why) + '</div><div class="btns"><button class="btn go" id="goBtn" type="button">' + (CF.et === 'limit' ? '掛單' : '下單') + '</button><button class="btn no" id="noBtn" type="button">不要</button></div>';
+    } else {
+        var good = o.status === 'placed' || o.status === 'closed' || o.status === 'working';
+        h += '<div class="note ' + (good ? 'ok' : 'bad') + '">' + (pending ? '⚠ 現在不能下：' + esc(j.why) : stHtml(o) + '　' + esc(o.reason || (o.status === 'working' ? '掛單中，等價格回到 ' + px(o.entry) : o.status === 'placed' ? '已成交，止損止盈已掛好' : ''))) + '</div>';
+    }
+    box.innerHTML = h;
+    box.querySelectorAll('[data-seg]').forEach(function(g) {
+        g.addEventListener('click', function(ev) {
+            var b = ev.target.closest('button'); if (!b || b.disabled) return;
+            var k = g.getAttribute('data-seg'), v = b.getAttribute('data-v');
+            if (k === 'tf') { CF.tf = v; renderConfirm(); loadChart(); return; }
+            if (k === 'et') CF.et = v; else CF[k] = Number(v);
+            renderConfirm(); drawCf();
+        });
+    });
+    drawCf();
+    var go = document.getElementById('goBtn'), no = document.getElementById('noBtn');
+    if (go) go.onclick = function() {
+        go.disabled = no.disabled = true; go.textContent = CF.et === 'limit' ? '掛單中…' : '下單中…';
+        api('/api/bot/order/' + encodeURIComponent(TOK) + '/confirm', { entry_type: CF.et, risk: CF.risk, rr: CF.rr }).then(function(r) {
+            if (!r.ok) alertBox('沒成功：' + (r.error || '')); loadConfirm(); loadState();
+        }).catch(function() { alertBox('連線失敗，請重新整理再看一次狀態'); });
+    };
+    if (no) no.onclick = function() {
+        go.disabled = no.disabled = true;
+        api('/api/bot/order/' + encodeURIComponent(TOK) + '/reject', {}).then(function() { loadConfirm(); loadState(); });
+    };
+}
+function loadChart() {
+    var o = CF.j.order, step = { '5m': 300000, '15m': 900000, '1h': 3600000 }[CF.tf], end = Date.now(), start = end - 80 * step;
+    CF.candles = null;
+    fetch('/api/candles?symbol=' + encodeURIComponent(o.symbol.split('/')[0]) + '&tf=' + CF.tf + '&start=' + start + '&end=' + end)
+        .then(function(r) { return r.json(); }).then(function(c) { CF.candles = c.ok ? c.candles : []; CF.step = step; drawCf(); })
+        .catch(function() { CF.candles = []; drawCf(); });
+}
+function drawCf() {
+    var svg = document.getElementById('cfChart');
+    if (!svg || CF.candles == null) return;
+    var cs = CF.candles, o = CF.j.order, step = CF.step;
+    if (cs.length < 2) { svg.innerHTML = '<text x="50%" y="50%" text-anchor="middle" style="fill:var(--text-dim);font-size:12px">K 線暫時抓不到</text>'; return; }
+    var pl = o.status === 'pending' ? cfPlan() : null;
+    var entry = pl ? pl.p : (o.fill_price || o.entry), tp = pl ? pl.tp : (o.tp_used || o.tp), cur = cs[cs.length - 1][4];
+    var W = svg.clientWidth || 340, H = svg.clientHeight || 230, padL = 4, padR = 74, padT = 8, padB = 16;
+    var lo = Math.min(o.sl, tp, entry), hi = Math.max(o.sl, tp, entry);
+    cs.forEach(function(c) { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); });
+    var pp = (hi - lo) * 0.06; lo -= pp; hi += pp;
+    var t0 = cs[0][0], t1 = cs[cs.length - 1][0] + step;
+    var x = function(ms) { return padL + (ms - t0) / (t1 - t0) * (W - padL - padR); }, y = function(v) { return padT + (hi - v) / (hi - lo) * (H - padT - padB); };
+    var bw = Math.max(1, (W - padL - padR) / cs.length * 0.62), g = '';
+    if (o.candle_time >= t0) g += '<rect x="' + x(o.candle_time).toFixed(1) + '" y="' + padT + '" width="' + Math.max(2, x(o.candle_time + (o.timeframe === '15m' ? 900000 : 300000)) - x(o.candle_time)).toFixed(1) + '" height="' + (H - padT - padB) + '" style="fill:var(--gold);fill-opacity:.14"/>' +
+                                 '<text x="' + x(o.candle_time).toFixed(1) + '" y="' + (H - 3) + '" text-anchor="middle" style="fill:var(--gold);font-size:9px">訊號</text>';
+    g += cs.map(function(c) {
+        var col = c[4] >= c[1] ? 'var(--long)' : 'var(--short)', cx = x(c[0] + step / 2);
+        return '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + y(c[2]).toFixed(1) + '" y2="' + y(c[3]).toFixed(1) + '" style="stroke:' + col + '"/>' +
+               '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + y(Math.max(c[1], c[4])).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Math.abs(y(c[1]) - y(c[4]))).toFixed(1) + '" style="fill:' + col + '"/>';
+    }).join('');
+    var ln = function(v, col, lab, dash) {
+        return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" style="stroke:' + col + '" stroke-dasharray="' + dash + '"/>' +
+               '<text x="' + (W - padR + 3) + '" y="' + (y(v) + 3).toFixed(1) + '" style="fill:' + col + ';font-size:9.5px">' + lab + '</text>';
+    };
+    g += ln(tp, 'var(--long)', '止盈 ' + px(tp), '4 3') + ln(entry, 'var(--accent)', ((pl && CF.et === 'limit') || o.status === 'working' ? '掛單 ' : '進場 ') + px(entry), '6 3') + ln(o.sl, 'var(--short)', '止損 ' + px(o.sl), '4 3') + ln(cur, 'var(--text)', '現價 ' + px(cur), '1 3');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.innerHTML = g;
 }
 function alertBox(t) {
     var b = document.getElementById('confirmBox');
@@ -160,21 +265,25 @@ function loadState() {
         sw.classList.toggle('on', !!j.enabled);
         document.getElementById('swText').textContent = '自動下單：' + (j.enabled ? '開啟' : '暫停');
         document.getElementById('swHint').textContent = j.enabled ? '關掉後就不會再推播「要下單嗎？」' : '打開後，新訊號會推播問你';
-        document.getElementById('cfg').textContent = j.configured ? '每筆風險 ' + j.risk + ' 模擬金・槓桿上限 ' + j.lev_max + ' 倍' : '⚠ 還沒在 Render 設定 BOT_BINGX_API_KEY / BOT_BINGX_SECRET';
+        document.getElementById('cfg').textContent = j.configured ? '預設風險 ' + j.risk + ' 模擬金・全倉・槓桿上限 ' + j.lev_max + ' 倍' : '⚠ 還沒在 Render 設定 BOT_BINGX_API_KEY / BOT_BINGX_SECRET';
         var s = j.stats;
         document.getElementById('kp').innerHTML = [['累積盈虧', sgn(s.pnl) + ' <small class="dim" style="font-size:11px">模擬金</small>'], ['已結單', s.closed + ' 筆'],
             ['勝率', s.win_rate == null ? '—' : '<span class="' + (s.win_rate >= 50 ? 'pos' : 'neg') + '">' + Math.round(s.win_rate) + '%</span>'],
-            ['持倉中', s.open + ' 筆'], ['平均滑價', s.slip == null ? '—' : s.slip.toFixed(3) + '%']].map(function(x) {
+            ['持倉中', s.open + ' 筆' + (s.working ? ' <small class="dim" style="font-size:11px">掛單 ' + s.working + '</small>' : '')], ['平均滑價', s.slip == null ? '—' : s.slip.toFixed(3) + '%']].map(function(x) {
             return '<div class="k"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>';
         }).join('');
         drawCurve(j.curve || []);
         var rows = j.orders || [];
         document.getElementById('list').innerHTML = !rows.length ? '<div class="small">還沒有紀錄。有 3+1 訊號時會推播問你，按下單之後就會出現在這裡。</div>' :
-            '<table><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>狀態</th><th>成交價</th><th>數量</th><th>槓桿</th><th>盈虧</th><th>網站記的結果</th></tr></thead><tbody>' +
+            '<table><thead><tr><th>時間</th><th>幣</th><th>策略</th><th>方向</th><th>週期</th><th>進場</th><th>風險</th><th>倍數</th><th>狀態</th><th>成交價</th><th>數量</th><th>槓桿</th><th>盈虧</th><th>網站記的結果</th></tr></thead><tbody>' +
             rows.map(function(o) {
                 var L = o.direction === 'long';
-                return '<tr><td>' + tm(o.created_at) + '</td><td>' + (o.status === 'pending' ? '<a href="/bot/confirm/' + encodeURIComponent(o.tok) + '">' + esc(o.symbol.split('/')[0]) + '</a>' : esc(o.symbol.split('/')[0])) + '</td>' +
+                return '<tr><td>' + tm(o.created_at) + '</td><td>' + (o.status === 'pending' || o.status === 'working' ? '<a href="/bot/confirm/' + encodeURIComponent(o.tok) + '">' + esc(o.symbol.split('/')[0]) + '</a>' : esc(o.symbol.split('/')[0])) + '</td>' +
+                       '<td>' + (o.strategy === 'liq' ? '流動性' : '3+1') + '</td>' +
                        '<td class="' + (L ? 'pos' : 'neg') + '">' + (L ? '做多' : '做空') + '</td><td>' + esc(o.timeframe) + '</td>' +
+                       '<td>' + (o.entry_type === 'limit' ? '掛限價' : o.entry_type === 'market' ? '市價' : (o.status === 'placed' || o.status === 'closed' ? '市價' : '<span class="dim">—</span>')) + '</td>' +
+                       '<td class="mono">' + (o.risk || (o.status === 'placed' || o.status === 'closed' ? 10 : '<span class="dim">—</span>')) + '</td>' +
+                       '<td class="mono">' + (o.rr ? o.rr + 'R' : (o.status === 'placed' || o.status === 'closed' ? '1R' : '<span class="dim">—</span>')) + '</td>' +
                        '<td>' + stHtml(o) + (o.reason && o.status !== 'rejected' ? '<div class="why">' + esc(o.reason) + '</div>' : '') + '</td>' +
                        '<td class="mono">' + (o.fill_price ? px(o.fill_price) : '<span class="dim">—</span>') + '</td><td class="mono">' + (o.status === 'placed' || o.status === 'closed' ? o.qty : '<span class="dim">—</span>') + '</td>' +
                        '<td class="mono">' + (o.status === 'placed' || o.status === 'closed' ? o.leverage + 'x' : '<span class="dim">—</span>') + '</td>' +
