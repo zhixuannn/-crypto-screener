@@ -65,6 +65,8 @@ def init_db():
             ('data_brief', 'TEXT'), # 上面那包的精簡版（卡片用）：{"b": 偏見, "h": 標題, "s": [三行], "sc": 現貨確認}
             ('mfe_r', 'REAL'),      # 進場後最多往有利方向走了幾 R
             ('mae_r', 'REAL'),      # 進場後最多往不利方向走了幾 R
+            ('retest', 'INTEGER'),  # 3+1：1＝回採進場、0＝突破當根（BOS 同一根）、NULL＝上線前／不知道
+            ('wait_bars', 'INTEGER'),  # 3+1：BOS 之後等了幾根K棒才進場
         ]:
             try:
                 conn.execute(f'ALTER TABLE signals ADD COLUMN {col_name} {col_type}')
@@ -179,7 +181,7 @@ def has_open_signal(symbol: str, strategy: str = 'xuan', timeframe: str = None) 
 
 def record_signal(symbol: str, direction: str, entry_price: float, sl_price: float, tp_price: float,
                    candle_time: int, detected_at: int, strategy: str = 'xuan', timeframe: str = None,
-                   score: dict = None, source: str = 'site'):
+                   score: dict = None, source: str = 'site', retest=None, wait_bars=None):
     """score 是 scoring.evaluate() 的結果 (oi_score/cvd_score/total/note)，沒有分數就傳 None。"""
     oi_score = score['oi_score'] if score else None
     cvd_score = score['cvd_score'] if score else None
@@ -193,10 +195,11 @@ def record_signal(symbol: str, direction: str, entry_price: float, sl_price: flo
         try:
             conn.execute(
                 'INSERT INTO signals (symbol, direction, entry_price, sl_price, tp_price, candle_time, detected_at, status, strategy, timeframe, '
-                'oi_score, cvd_score, total_score, score_note, score_max, score_detail, warning, source) '
-                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'oi_score, cvd_score, total_score, score_note, score_max, score_detail, warning, source, retest, wait_bars) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 (symbol, direction, entry_price, sl_price, tp_price, candle_time, detected_at, 'open', strategy, timeframe,
-                 oi_score, cvd_score, total_score, score_note, score_max, score_detail, warning, source)
+                 oi_score, cvd_score, total_score, score_note, score_max, score_detail, warning, source,
+                 None if retest is None else int(bool(retest)), wait_bars)
             )
             conn.commit()
             row = conn.execute("SELECT * FROM signals WHERE symbol = ? AND direction = ? AND candle_time = ? "
@@ -667,6 +670,7 @@ def _extra_stats(rows) -> dict:
     score_x = {}
     bias_done = {}
     bias_d_tbl = {}                      # 日線偏見：順勢／逆勢／無偏見
+    retest_tbl = {}                      # 回採進場／突破當根
     warn_any, warn_by, warn_n = {}, {k: {} for k, _ in WARN_TYPES}, {}
     cmp_o, cmp_m = {}, {}
     mfe_loss, mae_win = {}, {}
@@ -720,6 +724,9 @@ def _extra_stats(rows) -> dict:
         bdk = {'順勢': 'with', '逆勢': 'against', '無偏見': 'none'}.get(bd)
         if bdk:
             _dir_add(bias_d_tbl, bdk, d, win, rm)
+        rt = r['retest'] if 'retest' in r.keys() else None
+        if rt is not None:
+            _dir_add(retest_tbl, 'retest' if rt else 'break', d, win, rm)
 
         done = bool(r['warning'] and '偏見已完成' in r['warning'])
         bias_done.setdefault('已完成' if done else '未完成', _G()).add(win, rm)
@@ -829,6 +836,7 @@ def _extra_stats(rows) -> dict:
                  'win_median': med(hold_min['win']), 'loss_median': med(hold_min['loss'])},
         'bias_done': [bias_done[k].out(k) for k in ('未完成', '已完成') if k in bias_done],
         'bias_d': _dir_table(bias_d_tbl, [('with', '順勢'), ('against', '逆勢'), ('none', '無偏見')]),
+        'retest': _dir_table(retest_tbl, [('retest', '🔁 回採進場'), ('break', '⚡ 突破當根')]),
         'score_cmp': [{'label': k, 'orig': cmp_o[k].out() if k in cmp_o else {'n': 0, 'win_rate': None, 'r': 0},
                        'mix': cmp_m[k].out() if k in cmp_m else {'n': 0, 'win_rate': None, 'r': 0}}
                       for k in ('70-100', '50-69', '30-49', '0-29') if k in cmp_o or k in cmp_m],
@@ -887,7 +895,7 @@ def _row_r_multiple(r) -> float:
 def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, timeframe: str = None):
     # 只取算統計需要的欄位 (不抓很長的 score_detail 文字，比較快)
     query = ("SELECT id, symbol, direction, entry_price, sl_price, tp_price, status, total_score, score_max, lights, "
-             "candle_time, detected_at, closed_at, warning, data_sop, mfe_r, mae_r, timeframe, score_detail "
+             "candle_time, detected_at, closed_at, warning, data_sop, mfe_r, mae_r, timeframe, score_detail, retest "
              "FROM signals WHERE status IN ('tp_hit', 'sl_hit')")
     params = []
     if strategy:
