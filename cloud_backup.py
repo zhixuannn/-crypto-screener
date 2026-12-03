@@ -72,7 +72,8 @@ def push(kind: str, rows: list):
     for r in rows:
         r = dict(r)
         uid = (signal_uid(r) if kind == 'signal' else flow_uid(r) if kind == 'flow_event'
-               else f"{r['symbol']}|{r['direction']}|{r['candle_time']}|{r.get('timeframe') or ''}" if kind == 'bot_order'
+               else f"{r['symbol']}|{r['direction']}|{r['candle_time']}|{r.get('timeframe') or ''}"
+               + ('|liq' if r.get('strategy') == 'liq' else '') if kind == 'bot_order'
                else str(r.get('k')) if kind == 'bot_kv' else tv_uid(r))
         items.append({'kind': kind, 'uid': uid, 'data': _clean(r)})
     _ensure_worker()
