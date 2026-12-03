@@ -341,7 +341,8 @@ def process_signals(symbol: str, signals: list, timeframe: str, source: str = 's
             signal_id = database.record_signal(
                 symbol, signal.direction, signal.entry_price, signal.sl_price, signal.tp_price,
                 signal.candle_time, int(time.time() * 1000), strategy=strategy, timeframe=timeframe,
-                score=score, source=source
+                score=score, source=source,
+                retest=getattr(signal, 'retest', None), wait_bars=getattr(signal, 'wait_bars', None)
             )
         snapshot.capture_entry(signal_id, symbol, timeframe, signal.candle_time)
         counts['found'] += 1
