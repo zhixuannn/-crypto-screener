@@ -49,7 +49,7 @@ def format_signal_message(symbol: str, direction: str, entry_price: float, sl_pr
     source_line = '來源: TV 警報觸發\n' if source == 'tv' else ''
     return (
         f'<b>{strategy_label} 進場訊號</b>\n'
-        f'幣種: <b>{symbol}</b>\n'
+        f'幣種: <b>{__import__("stocks").display(symbol)}</b>\n'
         f'週期: {timeframe}\n'
         f'方向: {direction_text}\n'
         f'進場價: {entry_price:.6g}\n'
@@ -72,7 +72,7 @@ def format_close_message(symbol: str, direction: str, status: str, entry_price: 
         pnl_pct = (entry_price - exit_price) / entry_price * 100
     return (
         f'<b>{strategy_label} 平倉通知</b>\n'
-        f'幣種: <b>{symbol}</b>\n'
+        f'幣種: <b>{__import__("stocks").display(symbol)}</b>\n'
         f'方向: {direction_text}\n'
         f'結果: {result_text}\n'
         f'進場價: {entry_price:.6g}\n'
