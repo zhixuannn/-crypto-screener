@@ -498,6 +498,10 @@ def _lights_stats(rows) -> dict:
 
 
 def symbol_to_tradingview(symbol: str) -> str:
+    import stocks
+    tv = stocks.tv_symbol(symbol)
+    if tv:
+        return tv
     base_quote = symbol.split(':')[0]
     compact = base_quote.replace('/', '')
     return f'BINGX:{compact}.P'
@@ -997,7 +1001,7 @@ def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, ti
     per_symbol = []
     for sym, d in by_symbol.items():
         per_symbol.append({
-            'symbol': sym.split('/')[0],
+            'symbol': __import__('stocks').display(sym),
             'total': d['total'],
             'win_rate': (d['wins'] / d['total'] * 100) if d['total'] else 0.0,
             'r': d['r'],
