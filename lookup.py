@@ -20,6 +20,7 @@ import bias
 import database
 import snapshot
 import okx_data
+import stocks
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,11 @@ def find_symbol(base: str):
         bases[s.split('/')[0]] = s
     if base in bases:
         return bases[base], []
-    similar = sorted(b for b in bases if b.startswith(base) or (len(base) >= 3 and base in b))[:8]
+    rb = stocks.raw_base(base, bases)       # 美股、指數：SP500／NASDAQ／NVDA／SPACEX… → BingX 的長代號
+    if rb and rb in bases:
+        return bases[rb], []
+    names = {stocks.display(b): b for b in bases}
+    similar = sorted(n for n in names if n.startswith(base) or (len(base) >= 3 and base in n))[:8]
     return None, similar
 
 
@@ -62,7 +67,8 @@ def _struct_view(candles):
 
 def lookup(raw_symbol: str) -> dict:
     t0 = time.time()
-    base = sanitize(raw_symbol)
+    zh = str(raw_symbol or '').strip()
+    base = stocks.ALIASES.get(zh) or sanitize(raw_symbol)   # 中文別名（道瓊、輝達…）先對
     if not base:
         return {'ok': False, 'error': '請輸入幣種代號，例如 SOL'}
 
@@ -110,6 +116,8 @@ def lookup(raw_symbol: str) -> dict:
             return {}
 
     def job_okx():      # OKX 多空人數比、CVD（15 分鐘）
+        if stocks.is_stock(symbol):
+            return {'ok': False, 'error': '美股／指數沒有多空比、CVD'}
         try:
             return okx_data.flow(base)
         except Exception as e:
@@ -119,7 +127,7 @@ def lookup(raw_symbol: str) -> dict:
     def job_sop():      # 數據 SOP 分析（照講義，OKX 15 分鐘）
         try:
             import data_sop
-            return data_sop.analyze(base)
+            return data_sop.analyze(stocks.base_of(symbol) if stocks.is_stock(symbol) else base)
         except Exception as e:
             logger.warning(f'[查幣] {base} 數據SOP 失敗: {e}')
             return {'ok': False, 'error': '數據分析暫時抓不到'}
@@ -172,7 +180,7 @@ def lookup(raw_symbol: str) -> dict:
     result = {
         'ok': True,
         'symbol': symbol,
-        'base': base,
+        'base': stocks.display(symbol),
         'tv_symbol': database.symbol_to_tradingview(symbol),
         'price': ticker['price'],
         'change_24h': ticker['change_24h'],
