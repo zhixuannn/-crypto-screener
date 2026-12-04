@@ -17,6 +17,7 @@ import requests
 
 import database
 import data_sop
+import stocks
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ def _derive(r: dict) -> dict:
     ct = r['candle_time'] or r['detected_at']
     tw = datetime.datetime.fromtimestamp(ct / 1000, tz=TW)
     row = {
-        'id': r['id'], 'symbol': (r['symbol'] or '').split('/')[0], 'strategy': r['strategy'] or 'xuan',
+        'id': r['id'], 'symbol': stocks.display(r['symbol'] or ''), 'strategy': r['strategy'] or 'xuan',
         'tf': r['timeframe'] or '5m', 'dir': d, 'win': win, 'r': round(database._row_r_multiple(r), 3),
         'candle_time': ct, 'closed_at': r['closed_at'], 'date': tw.strftime('%Y-%m-%d'),
         'hour': tw.hour, 'sess': _sess(tw.hour), 'weekday': tw.weekday(),
