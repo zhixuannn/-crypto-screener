@@ -2211,6 +2211,7 @@
             { k: 'score', l: '分數（滿分100）', range: [0, 100] },
             { k: 'score_mix', l: '分數含數據（測試）', range: [0, 100] },
             { k: 'lights', l: '紅綠燈順勢', range: [0, 5] },
+            { k: 'retest', l: '進場方式（3+1）', o: [['retest', '🔁 回採進場'], ['break', '⚡ 突破當根']] },
             { sec: '警示 ⚠' },
             { k: 'has_warn', l: '整體', b: [[true, '有任何警示'], [false, '沒有警示']] },
             { k: 'warn', l: '種類', tri: [['done', '偏見已完成'], ['daily', '日線偏見逆勢'], ['h4last', '4H 最後 1 小時'], ['other', '其他']] },
@@ -2232,7 +2233,7 @@
         var AN_WARN_S = { done: '偏見完成', daily: '日線逆勢', h4last: '4H末段', other: '其他' };
         var AN_WARN = { done: '偏見已完成', daily: '日線偏見逆勢', h4last: '4H 最後 1 小時', other: '其他' };
         var AN_GROUPS = [['', '不分組'], ['dir', '做多／做空'], ['tf', '週期'], ['strategy', '策略'], ['symbol', '幣種'], ['sess', '時段'], ['weekday', '星期'], ['hour', '幾點'],
-            ['score_bucket', '分數區間'], ['score_mix_bucket', '分數含數據區間'], ['lights', '紅綠燈燈數'], ['has_warn', '有沒有警示'], ['warn_n', '警示數量'], ['warn_combo', '警示種類'], ['bias_d', '日線偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
+            ['score_bucket', '分數區間'], ['score_mix_bucket', '分數含數據區間'], ['lights', '紅綠燈燈數'], ['retest', '回採／突破當根'], ['has_warn', '有沒有警示'], ['warn_n', '警示數量'], ['warn_combo', '警示種類'], ['bias_d', '日線偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
             ['data_rel', '數據跟訊號'], ['data_strength', '數據強弱'], ['oi', 'OI'], ['cvd', 'CVD 背離'], ['cvd_trend', 'CVD 趨勢'], ['ls', '多空比'], ['funding', '資金費率'], ['quad4h', '4H 象限'], ['zone4h', '主力建倉區']];
         function anInit() {
             if (anState.inited || !document.getElementById('anCard')) return;
