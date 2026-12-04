@@ -95,6 +95,9 @@
 </div>
 {% if logged_in %}
 <script>
+var STOCK_DN = { NCSISP5002USD: 'SP500', NCSINASDAQ1002USD: 'NASDAQ100', NCSIRUSSELL20002USD: 'RUSSELL2000', NCSIDOWJONES2USD: 'DOWJONES', NCSKNVDA2USD: 'NVDA', NCSKSPCX2USD: 'SPCX' };
+function dispSym(sym) { var b = String(sym || '').split('/')[0]; if (STOCK_DN[b]) return STOCK_DN[b]; var m = /^NCS[IK](.+?)2USD$/.exec(b); return m ? m[1] : b; }
+
 var TOK = {{ tok|tojson }};
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function px(v) { if (v == null) return '—'; var n = Number(v); return n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(4) : n.toPrecision(4); }
@@ -142,7 +145,7 @@ function renderConfirm() {
     var box = document.getElementById('confirmBox'), j = CF.j, o = j.order, L = o.direction === 'long';
     var pending = o.status === 'pending', pl = pending ? cfPlan() : null;
     var strat = o.strategy === 'liq' ? '流動性' : '3+1';
-    var h = '<div class="card"><div class="bar"><b style="font-size:19px">' + esc(o.symbol.split('/')[0]) + '</b><span class="side ' + (L ? 'long' : 'short') + '">' + (L ? '▲ 做多' : '▼ 做空') + '</span>' +
+    var h = '<div class="card"><div class="bar"><b style="font-size:19px">' + esc(dispSym(o.symbol)) + '</b><span class="side ' + (L ? 'long' : 'short') + '">' + (L ? '▲ 做多' : '▼ 做空') + '</span>' +
             '<span class="small">' + strat + '・' + esc(o.timeframe) + '・' + tm(o.created_at) + (o.score != null ? '・<b style="color:var(--text)">' + o.score + ' 分</b>' : '') + '</span></div></div>';
     // 盤面
     h += '<div class="card"><div class="bar" style="margin-bottom:6px"><b>盤面</b>' + seg('tf', [['5m', '5m'], ['15m', '15m'], ['1h', '1H']], CF.tf) + '</div><svg id="cfChart"><text x="50%" y="50%" text-anchor="middle" style="fill:var(--text-dim);font-size:12px">K 線載入中…</text></svg></div>';
@@ -216,7 +219,7 @@ function renderConfirm() {
 function loadChart() {
     var o = CF.j.order, step = { '5m': 300000, '15m': 900000, '1h': 3600000 }[CF.tf], end = Date.now(), start = end - 80 * step;
     CF.candles = null;
-    fetch('/api/candles?symbol=' + encodeURIComponent(o.symbol.split('/')[0]) + '&tf=' + CF.tf + '&start=' + start + '&end=' + end)
+    fetch('/api/candles?symbol=' + encodeURIComponent(String(o.symbol).split('/')[0]) + '&tf=' + CF.tf + '&start=' + start + '&end=' + end)
         .then(function(r) { return r.json(); }).then(function(c) { CF.candles = c.ok ? c.candles : []; CF.step = step; drawCf(); })
         .catch(function() { CF.candles = []; drawCf(); });
 }
@@ -278,7 +281,7 @@ function loadState() {
             '<table><thead><tr><th>時間</th><th>幣</th><th>策略</th><th>方向</th><th>週期</th><th>進場</th><th>風險</th><th>倍數</th><th>狀態</th><th>成交價</th><th>數量</th><th>槓桿</th><th>盈虧</th><th>網站記的結果</th></tr></thead><tbody>' +
             rows.map(function(o) {
                 var L = o.direction === 'long';
-                return '<tr><td>' + tm(o.created_at) + '</td><td>' + (o.status === 'pending' || o.status === 'working' ? '<a href="/bot/confirm/' + encodeURIComponent(o.tok) + '">' + esc(o.symbol.split('/')[0]) + '</a>' : esc(o.symbol.split('/')[0])) + '</td>' +
+                return '<tr><td>' + tm(o.created_at) + '</td><td>' + (o.status === 'pending' || o.status === 'working' ? '<a href="/bot/confirm/' + encodeURIComponent(o.tok) + '">' + esc(dispSym(o.symbol)) + '</a>' : esc(dispSym(o.symbol))) + '</td>' +
                        '<td>' + (o.strategy === 'liq' ? '流動性' : '3+1') + '</td>' +
                        '<td class="' + (L ? 'pos' : 'neg') + '">' + (L ? '做多' : '做空') + '</td><td>' + esc(o.timeframe) + '</td>' +
                        '<td>' + (o.entry_type === 'limit' ? '掛限價' : o.entry_type === 'market' ? '市價' : (o.status === 'placed' || o.status === 'closed' ? '市價' : '<span class="dim">—</span>')) + '</td>' +
