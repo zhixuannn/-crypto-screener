@@ -61,6 +61,8 @@ def _derive(r: dict) -> dict:
         'entry': r['entry_price'], 'mfe_r': r['mfe_r'], 'mae_r': r['mae_r'],
         'score': r['total_score'] if (r['score_max'] or 0) == 100 else None,
         'bias_done': bool(r['warning'] and '偏見已完成' in r['warning']),
+        # 3+1 進場方式：回採（BOS 之後回到訂單塊才進場）／突破當根（BOS 那根就進場）；12/3 以前的沒有紀錄
+        'retest': None if r.get('retest') is None else ('retest' if r['retest'] else 'break'),
     }
     wt = database.warn_types(r['warning'])
     row['warns'] = wt
@@ -131,7 +133,7 @@ def load_rows(max_age=60) -> list:
         if _cache['rows'] is not None and time.time() - _cache['t'] < max_age:
             return _cache['rows']
     q = ("SELECT id, symbol, direction, entry_price, sl_price, tp_price, status, total_score, score_max, score_detail, "
-         "lights, candle_time, detected_at, closed_at, warning, data_sop, mfe_r, mae_r, timeframe, strategy "
+         "lights, candle_time, detected_at, closed_at, warning, data_sop, mfe_r, mae_r, timeframe, strategy, retest "
          "FROM signals WHERE status IN ('tp_hit', 'sl_hit') ORDER BY closed_at")
     with database._lock:
         conn = database.get_connection()
@@ -149,7 +151,7 @@ def load_rows(max_age=60) -> list:
 
 
 # ---------------------------------------------------------------- 篩選
-LIST_KEYS = ('strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'bias_d', 'bias_4h', 'bias_1h',
+LIST_KEYS = ('retest', 'strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'bias_d', 'bias_4h', 'bias_1h',
              'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h')
 BOOL_KEYS = ('bias_done', 'zone4h', 'has_warn')
 
@@ -233,6 +235,7 @@ def summarize(rows: list, curve=True) -> dict:
 
 
 GROUP_LABELS = {
+    'retest': {'retest': '🔁 回採進場', 'break': '⚡ 突破當根'},
     'dir': {'long': '做多', 'short': '做空'},
     'sess': SESS_NAME,
     'weekday': dict(enumerate(WEEK)),
@@ -252,7 +255,7 @@ GROUP_LABELS = {
     'zone4h': {True: '在主力建倉區', False: '不在'},
     'has_warn': {True: '有警示', False: '沒有警示'},
 }
-GROUP_KEYS = ('dir', 'tf', 'strategy', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'lights', 'bias_d', 'bias_4h',
+GROUP_KEYS = ('retest', 'dir', 'tf', 'strategy', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'lights', 'bias_d', 'bias_4h',
               'bias_1h', 'bias_done', 'has_warn', 'warn_n', 'warn_combo', 'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend',
               'ls', 'funding', 'quad4h', 'zone4h')
 
@@ -317,6 +320,7 @@ def meta() -> dict:
 
 # ---------------------------------------------------------------- AI 問答
 FILTER_DOC = """篩選條件（filters，全部可省略；陣列＝其中之一即可）：
+- retest: ["retest"(3+1 回採進場：BOS 之後回到訂單塊才進場), "break"(突破當根：BOS 那根就進場)]（12/3 以後的 3+1 才有）
 - strategy: ["xuan"(3+1), "liq"(流動性)]　tf: ["5m","15m"]　dir: ["long","short"]　symbol: ["SOL","BTC",...]
 - date_from / date_to: "YYYY-MM-DD"（台灣時間，訊號 K 棒的日期）
 - sess: ["A"(8-12),"M"(12-16),"D"(16-20),"X"(20-24),"N"(0-8)]　weekday: [0=週一 … 6=週日]　hour: [0-23]
