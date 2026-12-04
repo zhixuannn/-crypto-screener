@@ -58,6 +58,8 @@ STABLECOIN_SYMBOLS = {
 # 不掃的幣：3+1 和流動性兩邊勝率都差（2026-12-04 統計後拿掉）。要再加可在 Render 設 SCAN_EXCLUDE=AAA,BBB
 EXCLUDED_SYMBOLS = {'PAXG', 'TAO', 'BCH', 'AVAX', 'TRX', 'UNI'} | {
     t.strip().upper() for t in os.environ.get('SCAN_EXCLUDE', '').split(',') if t.strip()}
+# 一定要掃的幣（不在 CMC 名單裡也掃）。要再加可在 Render 設 SCAN_INCLUDE=AAA,BBB
+INCLUDED_SYMBOLS = ['XAUT'] + [t.strip().upper() for t in os.environ.get('SCAN_INCLUDE', '').split(',') if t.strip()]
 
 TW_TZ = datetime.timezone(datetime.timedelta(hours=8))
 
@@ -98,6 +100,7 @@ def get_scan_symbols() -> list:
         bingx_map[sym] for sym in cmc_symbols
         if sym in bingx_map and sym.upper() not in STABLECOIN_SYMBOLS and sym.upper() not in EXCLUDED_SYMBOLS
     ]
+    scan_list += [bingx_map[b] for b in INCLUDED_SYMBOLS if b in bingx_map and bingx_map[b] not in scan_list]
     # 美股、美國指數（BingX 股票／指數合約，名單在 stocks.py）
     scan_list += [bingx_map[raw] for raw in stocks.STOCKS if raw in bingx_map and bingx_map[raw] not in scan_list]
     database.save_scan_symbols(scan_list, int(time.time() * 1000))
@@ -1115,6 +1118,13 @@ def push_test():
     return jsonify({'ok': ok, 'error': None if ok else '找不到這台裝置的訂閱，請重新開啟通知'})
 
 
+@app.route('/api/retest-backfill')
+def api_retest_backfill():
+    """舊訊號補算回採的進度。"""
+    import backfill_retest
+    return jsonify(backfill_retest.status)
+
+
 @app.route('/health')
 def health():
     return {'status': 'ok'}
@@ -1175,6 +1185,9 @@ threading.Thread(target=_startup_binance_check, daemon=True).start()
 # 數據流（視覺篩選器）：背景每 5 分鐘更新各幣的 OI／價格變化
 import flow
 threading.Thread(target=flow.loop, daemon=True, name='flow').start()
+# 舊的 3+1 訊號補算「回採／突破當根」：開機 5 分鐘後背景跑一次（只處理還沒填的）
+import backfill_retest
+backfill_retest.start_later(300)
 # 自動下單：背景每分鐘檢查結單／作廢（開機 150 秒後才開始，避開 gunicorn 複製程序）
 threading.Thread(target=bot.loop, daemon=True, name='bot').start()
 # 舊數據紀錄改用計分制：等 2 分鐘再跑。開機時 gunicorn 會複製程序，這時如果剛好拿著資料庫的鎖，
