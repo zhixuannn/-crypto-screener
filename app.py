@@ -900,7 +900,7 @@ def api_analysis_query():
     import analysis
     body = request.get_json(silent=True) or {}
     try:
-        res = analysis.query(body.get('filters') or {}, body.get('group_by') or None, trades=300)
+        res = analysis.query(body.get('filters') or {}, body.get('group_by') or None, trades=300, scope=body.get('scope') or None)
     except Exception as e:
         logger.warning(f'[績效分析] 篩選失敗: {e}')
         return jsonify({'ok': False, 'error': '算不出來，條件可能有誤'}), 400
