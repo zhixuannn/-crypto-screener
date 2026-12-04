@@ -221,6 +221,9 @@ def divergence(highs, lows, cvd):
 
 # ---------------------------------------------------------------- 分析
 def analyze(base: str, raw: dict = None) -> dict:
+    import stocks
+    if stocks.is_stock(base):   # 美股、指數：OKX 沒有這種合約，直接回沒有數據（不浪費 OKX 的請求額度）
+        return {'ok': False, 'error': '美股／指數沒有合約數據（OI、CVD、多空比）'}
     try:
         raw = raw or fetch(base)
     except Exception as e:
