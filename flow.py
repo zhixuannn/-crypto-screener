@@ -61,6 +61,8 @@ def refresh():
         bases = []
         for s in symbols or []:
             b = s.split('/')[0]
+            if b.startswith('NCSI') or b.startswith('NCSK'):   # 美股、指數：OKX 沒有 OI，數據流不放
+                continue
             if b not in bases:
                 bases.append(b)
         coins = []
