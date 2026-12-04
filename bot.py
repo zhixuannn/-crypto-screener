@@ -309,7 +309,7 @@ def _on_signal(symbol, direction, entry, sl, tp, candle_time, timeframe, score, 
         logger.info(f"[自動下單] {symbol} {direction} 不問：{row['reason']}")
         return
     import push
-    base = symbol.split('/')[0]
+    base = __import__('stocks').display(symbol)
     side = '做多' if direction == 'long' else '做空'
     push.notify_bot(f'要下單嗎？{base} {side}（{STRAT_NAME.get(strategy, strategy)}・{timeframe}）',
                     f'入場 {entry:.6g}　止損 {sl:.6g}　止盈 {tp:.6g}\n{RISK_USDT:g} 模擬金風險 → 約 {row["qty"]:.4g} 顆',
@@ -419,7 +419,7 @@ def confirm(tok, opts=None):
             o = _update(o['id'], status='failed', reason=str(e)[:200])
             return {'ok': False, 'error': o['reason'], 'order': o}
     import push
-    base = o['symbol'].split('/')[0]
+    base = __import__('stocks').display(o['symbol'])
     sd = '做多' if o['direction'] == 'long' else '做空'
     if o['status'] == 'working':
         push.notify_bot(f"📌 已掛單：{base} {sd}（{o['timeframe']}）",
@@ -455,7 +455,7 @@ def _check_working(ex, o, now):
         _update(o['id'], status='placed', fill_price=float(avg), qty=filled or o['qty'], opened_at=now)
         try:
             import push
-            push.notify_bot(f"✅ 掛單成交：{sym.split('/')[0]}（{o['timeframe']}）", f"成交 {float(avg):.6g}・止損止盈已生效",
+            push.notify_bot(f"✅ 掛單成交：{__import__('stocks').display(sym)}（{o['timeframe']}）", f"成交 {float(avg):.6g}・止損止盈已生效",
                             '/bot', f'bot-fill-{o["tok"]}')
         except Exception:
             pass
@@ -562,7 +562,7 @@ def tick():
         o = _update(o['id'], status='closed', closed_at=gone, pnl=pnl, result=res, reason=note)
         try:
             import push
-            base = o['symbol'].split('/')[0]
+            base = __import__('stocks').display(o['symbol'])
             push.notify_bot(f"{'🟢 止盈' if res == 'tp' else '🔴 止損' if res == 'sl' else '結單'}：{base}（自動下單）",
                             f"盈虧 {pnl:+.2f} 模擬金" if pnl is not None else '盈虧稍後在機器人頁面看', '/bot', f'bot-close-{o["tok"]}')
         except Exception:
