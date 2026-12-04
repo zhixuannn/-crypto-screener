@@ -120,7 +120,7 @@ def _capture_entry(signal_id: int, symbol: str, tf: str, candle_time: int):
             import push
             mx = database.mix_for_row(row)
             sc = mx['total'] if mx else None
-            base = symbol.split('/')[0]
+            base = __import__('stocks').display(symbol)
             side = '做多' if row['direction'] == 'long' else '做空'
             label = f'XUAN 3+1 · {tf}'
             push.notify('new', 'xuan', tf, row.get('total_score'),
