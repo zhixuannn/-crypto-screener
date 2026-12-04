@@ -596,7 +596,7 @@
 
         <div id="pageOverview">
             <div class="lookup-bar">
-                <input type="text" class="lookup-input" id="lookupInput" list="lookupList" placeholder="查這隻幣現在的狀況，例如 SOL、PEPE" autocomplete="off" autocapitalize="characters">
+                <input type="text" class="lookup-input" id="lookupInput" list="lookupList" placeholder="查這隻幣現在的狀況，例如 SOL、PEPE、SP500、NVDA" autocomplete="off" autocapitalize="characters">
                 <datalist id="lookupList"></datalist>
                 <button class="lookup-btn" id="lookupBtn">查詢</button>
             </div>
@@ -1017,8 +1017,24 @@
             setTheme({ mode: THEME.DEF.mode, accent: THEME.DEF.accent, bg: THEME.DEF.bg });
         });
 
+        // 美股、指數（BingX 的股票／指數合約）：代號很長，顯示好讀的名字；TV 看標的本身的圖
+        var STOCK_JS = { NCSISP5002USD: ['SP500', 'SP:SPX'], NCSINASDAQ1002USD: ['NASDAQ100', 'NASDAQ:NDX'], NCSIRUSSELL20002USD: ['RUSSELL2000', 'TVC:RUT'],
+                         NCSIDOWJONES2USD: ['DOWJONES', 'TVC:DJI'], NCSKNVDA2USD: ['NVDA', 'NASDAQ:NVDA'], NCSKSPCX2USD: ['SPCX', 'NASDAQ:SPCX'] };
+        var STOCK_NAMES = {};
+        for (var skk in STOCK_JS) STOCK_NAMES[STOCK_JS[skk][0]] = skk;
+        function isStockSym(sym) { var b = String(sym || '').split('/')[0]; return /^NCS[IK].+2USD$/.test(b) || !!STOCK_NAMES[b]; }
+        function dispSym(sym) {
+            var b = String(sym || '').split('/')[0];
+            if (STOCK_JS[b]) return STOCK_JS[b][0];
+            var m = /^NCS[IK](.+?)2USD$/.exec(b);
+            return m ? m[1] : b;
+        }
         function symbolToTv(fullSymbol) {
-            var base = fullSymbol.split('/')[0];
+            var base = String(fullSymbol).split('/')[0];
+            if (STOCK_NAMES[base]) base = STOCK_NAMES[base];
+            if (STOCK_JS[base]) return STOCK_JS[base][1];
+            var m = /^NCS[IK](.+?)2USD$/.exec(base);
+            if (m) return m[1];
             return 'BINGX:' + base + 'USDT.P';
         }
 
@@ -1225,6 +1241,7 @@
         }
 
         function cgLinkHtml(fullSymbol) {
+            if (isStockSym(fullSymbol)) return '';   // 美股沒有 Coinglass
             return '<a class="tv-link" href="' + cgUrl(fullSymbol) + '" target="_blank" rel="noopener">CG</a>';
         }
 
@@ -1608,7 +1625,7 @@
                 ['評分', sig.total_score != null ? sig.total_score + ' / ' + (sig.score_max || 100) : '—']
             ];
             var t = '<table class="snap-table"><tbody>' + rows.map(function(r) { return '<tr><td>' + r[0] + '</td><td class="mono">' + escapeHtml(String(r[1])) + '</td></tr>'; }).join('') + '</tbody></table>';
-            box.innerHTML = '<div class="snap-head"><b>' + escapeHtml(sig.symbol.split('/')[0]) + '　<span class="sc-tf mono">' + escapeHtml(sig.timeframe || '5m') + '</span>　' + dirText + '</b><button class="snap-close" type="button" aria-label="關閉">✕</button></div>' +
+            box.innerHTML = '<div class="snap-head"><b>' + escapeHtml(dispSym(sig.symbol)) + '　<span class="sc-tf mono">' + escapeHtml(sig.timeframe || '5m') + '</span>　' + dirText + '</b><button class="snap-close" type="button" aria-label="關閉">✕</button></div>' +
                 snapChartSvg(sig, snap) +
                 '<div class="snap-legend"><span><i style="background:var(--cyan)"></i>進場</span><span><i style="background:var(--short)"></i>止損</span><span><i style="background:var(--long)"></i>止盈</span><span><i style="background:rgba(255,201,77,0.6);height:8px"></i>訊號那根</span>' + (snap.after && snap.after.length ? '<span>虛線右邊＝進場後到出場</span>' : '') + '</div>' +
                 t + '<div class="snap-note">數據是訊號出現當下抓的。</div>';
@@ -2965,7 +2982,7 @@
                     '<div class="lk-actions">' +
                         '<button class="lk-btn" id="lkSwitchChart">看這隻的圖表</button>' +
                         '<a class="lk-btn" href="' + tvUrl + '" target="_blank" rel="noopener">開啟 TV</a>' +
-                        '<a class="lk-btn" href="' + cgUrl(r.base) + '" target="_blank" rel="noopener">Coinglass</a>' +
+                        (isStockSym(r.symbol) ? '' : '<a class="lk-btn" href="' + cgUrl(r.base) + '" target="_blank" rel="noopener">Coinglass</a>') +
                         '<button class="lk-btn" id="lkClose">關閉</button>' +
                     '</div>' +
                 '</div>' + openHtml + tiles +
