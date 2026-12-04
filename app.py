@@ -25,6 +25,7 @@ import snapshot
 import liquidity
 import push
 import bot
+import stocks
 import data_sop
 import json
 import hmac
@@ -53,6 +54,10 @@ STABLECOIN_SYMBOLS = {
     'USDT', 'USDC', 'DAI', 'BUSD', 'TUSD', 'USDD',
     'USDP', 'FDUSD', 'PYUSD', 'USDE', 'FRAX', 'GUSD'
 }
+
+# 不掃的幣：3+1 和流動性兩邊勝率都差（2026-12-04 統計後拿掉）。要再加可在 Render 設 SCAN_EXCLUDE=AAA,BBB
+EXCLUDED_SYMBOLS = {'PAXG', 'TAO', 'BCH', 'AVAX', 'TRX', 'UNI'} | {
+    t.strip().upper() for t in os.environ.get('SCAN_EXCLUDE', '').split(',') if t.strip()}
 
 TW_TZ = datetime.timezone(datetime.timedelta(hours=8))
 
@@ -91,8 +96,10 @@ def get_scan_symbols() -> list:
     bingx_map = build_bingx_symbol_map(exchange)
     scan_list = [
         bingx_map[sym] for sym in cmc_symbols
-        if sym in bingx_map and sym.upper() not in STABLECOIN_SYMBOLS
+        if sym in bingx_map and sym.upper() not in STABLECOIN_SYMBOLS and sym.upper() not in EXCLUDED_SYMBOLS
     ]
+    # 美股、美國指數（BingX 股票／指數合約，名單在 stocks.py）
+    scan_list += [bingx_map[raw] for raw in stocks.STOCKS if raw in bingx_map and bingx_map[raw] not in scan_list]
     database.save_scan_symbols(scan_list, int(time.time() * 1000))
     return scan_list
 
@@ -203,7 +210,7 @@ def _px(v) -> str:
 def _push_new(strategy, symbol, signal, timeframe, score=None):
     """手機推播：新訊號。"""
     try:
-        base = symbol.split('/')[0]
+        base = stocks.display(symbol)
         side = '做多' if signal.direction == 'long' else '做空'
         sc = (score or {}).get('total') if isinstance(score, dict) else None
         title = f'{tf_label(timeframe, strategy)}｜{base} {side}' + (f'（{sc} 分）' if sc is not None else '')
@@ -266,7 +273,7 @@ def check_open_signal(row: dict):
             closed_at = int(time.time() * 1000)
             database.close_signal(row['id'], status, closed_at)
             try:   # 手機推播：止盈／止損
-                base = symbol.split('/')[0]
+                base = stocks.display(symbol)
                 side = '做多' if direction == 'long' else '做空'
                 result = '已止盈 ✅ +1R' if hit_tp else '已止損 ❌ −1R'
                 mx = database.mix_for_row(row)
@@ -498,7 +505,7 @@ def _prepare_signals(signals, now_ms):
         dt_local = dt.astimezone()
         s['time_str'] = dt_local.strftime('%Y-%m-%d %H:%M')
         s['ago_str'] = time_ago_str(s['detected_at'], now_ms)
-        s['base_symbol'] = s['symbol'].split('/')[0]
+        s['base_symbol'] = stocks.display(s['symbol'])
         raw_detail = s.get('score_detail')
         try:
             s['score_detail'] = json.loads(raw_detail) if raw_detail else []
@@ -607,8 +614,8 @@ def build_dashboard_data(start_ms=None, end_ms=None, tf=None, strat='xuan') -> d
     timing['prices'] = int((time.time() - t1) * 1000)
 
     scan_symbols_raw, symbols_updated_at = database.get_scan_symbols_cached()
-    scan_symbols = [s.split('/')[0] for s in scan_symbols_raw]
-    tv_symbol_map = {s.split('/')[0]: database.symbol_to_tradingview(s) for s in scan_symbols_raw}
+    scan_symbols = [stocks.display(s) for s in scan_symbols_raw]
+    tv_symbol_map = {stocks.display(s): database.symbol_to_tradingview(s) for s in scan_symbols_raw}
     symbols_updated_str = None
     if symbols_updated_at:
         dt = datetime.datetime.fromtimestamp(symbols_updated_at / 1000, tz=datetime.timezone.utc)
@@ -842,7 +849,8 @@ def api_coin_trades():
     tf = request.args.get('tf')
     tf = tf if tf in SCAN_TIMEFRAMES else None
     strat = 'liq' if request.args.get('strat') == 'liq' else 'xuan'
-    return jsonify({'ok': True, 'base': base, 'trades': database.get_symbol_trades(base, strat, tf, start_ms, end_ms)})
+    raw = stocks.raw_base(base) or base      # 美股：SP500 → NCSISP5002USD
+    return jsonify({'ok': True, 'base': base, 'trades': database.get_symbol_trades(raw, strat, tf, start_ms, end_ms)})
 
 
 _candle_cache = {}
@@ -852,6 +860,7 @@ _candle_cache = {}
 def api_candles():
     """畫「幣種進出場」K 線圖用：?symbol=SOL&tf=5m&start=毫秒&end=毫秒（最多 400 根）。"""
     base = re.sub(r'[^A-Z0-9]', '', (request.args.get('symbol') or '').upper())
+    base = stocks.raw_base(base) or base     # 美股：SP500 → NCSISP5002USD
     tf = request.args.get('tf') if request.args.get('tf') in ('5m', '15m', '1h') else '5m'
     try:
         start = int(request.args.get('start'))
