@@ -285,8 +285,10 @@ def group_by(rows: list, key: str) -> list:
     return out
 
 
-def query(filters: dict, group: str = None, trades: int = 0) -> dict:
+def query(filters: dict, group: str = None, trades: int = 0, scope: dict = None) -> dict:
     rows = load_rows()
+    if scope and (scope.get('date_from') or scope.get('date_to')):   # 統計頁上面的時間範圍（今天／近7天…），比對的「全部」也只算這段
+        rows = apply_filters(rows, {k: scope.get(k) for k in ('date_from', 'date_to') if scope.get(k)})
     sel = apply_filters(rows, filters)
     base_f = {k: (filters or {}).get(k) for k in ('strategy', 'tf') if (filters or {}).get(k)}
     res = {'summary': summarize(sel), 'baseline': summarize(apply_filters(rows, base_f), curve=False),
