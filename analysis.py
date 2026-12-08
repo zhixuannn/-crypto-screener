@@ -54,7 +54,7 @@ def _derive(r: dict) -> dict:
     tw = datetime.datetime.fromtimestamp(ct / 1000, tz=TW)
     row = {
         'id': r['id'], 'symbol': stocks.display(r['symbol'] or ''), 'strategy': r['strategy'] or 'xuan',
-        'tf': r['timeframe'] or '5m', 'dir': d, 'win': win, 'r': round(database._row_r_multiple(r), 3),
+        'tf': r['timeframe'] or '5m', 'dir': d, 'win': win, 'result': 'win' if win else 'loss', 'r': round(database._row_r_multiple(r), 3),
         'candle_time': ct, 'closed_at': r['closed_at'], 'date': tw.strftime('%Y-%m-%d'),
         'hour': tw.hour, 'sess': _sess(tw.hour), 'weekday': tw.weekday(),
         'hold_min': round((r['closed_at'] - r['detected_at']) / 60000, 1) if r['closed_at'] and r['detected_at'] else None,
@@ -151,7 +151,7 @@ def load_rows(max_age=60) -> list:
 
 
 # ---------------------------------------------------------------- 篩選
-LIST_KEYS = ('retest', 'strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'bias_d', 'bias_4h', 'bias_1h',
+LIST_KEYS = ('result', 'retest', 'strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'bias_d', 'bias_4h', 'bias_1h',
              'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h')
 BOOL_KEYS = ('bias_done', 'zone4h', 'has_warn')
 
@@ -235,6 +235,7 @@ def summarize(rows: list, curve=True) -> dict:
 
 
 GROUP_LABELS = {
+    'result': {'win': '止盈', 'loss': '止損'},
     'retest': {'retest': '🔁 回採進場', 'break': '⚡ 突破當根'},
     'dir': {'long': '做多', 'short': '做空'},
     'sess': SESS_NAME,
@@ -320,6 +321,7 @@ def meta() -> dict:
 
 # ---------------------------------------------------------------- AI 問答
 FILTER_DOC = """篩選條件（filters，全部可省略；陣列＝其中之一即可）：
+- result: ["win"(止盈), "loss"(止損)]
 - retest: ["retest"(3+1 回採進場：BOS 之後回到訂單塊才進場), "break"(突破當根：BOS 那根就進場)]（12/3 以後的 3+1 才有）
 - strategy: ["xuan"(3+1), "liq"(流動性)]　tf: ["5m","15m"]　dir: ["long","short"]　symbol: ["SOL","BTC",...]
 - date_from / date_to: "YYYY-MM-DD"（台灣時間，訊號 K 棒的日期）
