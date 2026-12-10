@@ -1627,17 +1627,39 @@
             var status = sig.status === 'open' ? '追蹤中' : (sig.status === 'tp_hit' ? '止盈 +1R' : '止損 -1R');
             var fr = d.funding_rate != null ? (d.funding_rate * 100).toFixed(4) + '%' : '—';
             var ch = d.change_24h != null ? (d.change_24h > 0 ? '+' : '') + d.change_24h.toFixed(2) + '%' : '—';
+            // 白話判斷：成交額＝熱不熱鬧；資金費率＝哪一邊比較擠；OI＝場上的錢在變多還是變少
+            var vol = d.quote_volume_24h, volTxt = '';
+            if (vol != null) volTxt = vol >= 1e9 ? '🔥 非常熱門，進出很順' : vol >= 1e8 ? '熱門，進出順' : vol >= 1e7 ? '普通' : '⚠ 比較冷門，量小容易滑價';
+            var f = d.funding_rate, frTxt = '';
+            if (f != null) {
+                var side = sig.direction === 'long' ? 'long' : 'short';
+                if (Math.abs(f) < 0.0001) frTxt = '✅ 正常，多空差不多';
+                else if (f >= 0.0005) frTxt = '⚠ 多方太擠（做多的人太多），容易被往下殺' + (side === 'long' ? '，對這筆做多不利' : '，對這筆做空有利');
+                else if (f <= -0.0005) frTxt = '⚠ 空方太擠（做空的人太多），容易被往上軋' + (side === 'short' ? '，對這筆做空不利' : '，對這筆做多有利');
+                else frTxt = f > 0 ? '做多的人稍多，還算正常' : '做空的人稍多，還算正常';
+            }
+            var om = sig.oi_move, oiTxt = '';
+            if (om && om.oi_1h != null) {
+                var o = om.oi_1h, p = om.px_1h, flat = Math.abs(o) < 0.3;
+                var oiCh = '近 1 小時 ' + (o > 0 ? '+' : '') + o.toFixed(2) + '%';
+                if (flat) oiTxt = oiCh + '：場上的錢沒什麼變，沒有大戶在動';
+                else if (o > 0) oiTxt = oiCh + '：新的錢在進場' + (p == null ? '' : p >= 0 ? '，而且價格在漲 → 新多單在推漲' : '，而且價格在跌 → 新空單在壓價');
+                else oiTxt = oiCh + '：有人在離場' + (p == null ? '' : p >= 0 ? '，價格在漲 → 空單被逼著平倉（軋空）' : '，價格在跌 → 多單被逼著平倉（停損）');
+            } else oiTxt = '沒有記到變化（美股合約、或 11/29 以前的單），只看總數看不出意思';
             var rows = [
                 ['訊號時間', fmtTime(sig.candle_time)],
                 ['結果', status + (sig.closed_at ? '（' + fmtTime(sig.closed_at) + '）' : '')],
                 ['當下價格', d.price != null ? formatPrice(d.price) : '—'],
                 ['24h 漲跌', ch],
-                ['24h 成交額', d.quote_volume_24h != null ? fmtBig(d.quote_volume_24h) + ' USDT' : '—'],
-                ['資金費率', fr],
-                ['持倉量 OI', d.open_interest != null ? fmtBig(d.open_interest) + ' USDT' : '—'],
+                ['熱度（24h 成交額）', vol != null ? fmtBig(vol) + ' USDT' : '—', volTxt],
+                ['哪邊比較擠（資金費率）', fr, frTxt],
+                ['場上的錢（持倉量 OI）', d.open_interest != null ? fmtBig(d.open_interest) + ' USDT' : '—', oiTxt],
                 ['評分', sig.total_score != null ? sig.total_score + ' / ' + (sig.score_max || 100) : '—']
             ];
-            var t = '<table class="snap-table"><tbody>' + rows.map(function(r) { return '<tr><td>' + r[0] + '</td><td class="mono">' + escapeHtml(String(r[1])) + '</td></tr>'; }).join('') + '</tbody></table>';
+            var t = '<table class="snap-table"><tbody>' + rows.map(function(r) {
+                return '<tr><td>' + r[0] + '</td><td class="mono">' + escapeHtml(String(r[1])) +
+                       (r[2] ? '<div style="font-family:inherit;font-size:12px;color:var(--text-dim);margin-top:2px;white-space:normal">' + escapeHtml(r[2]) + '</div>' : '') + '</td></tr>';
+            }).join('') + '</tbody></table>';
             var tvIv = { '1m': '1', '5m': '5', '15m': '15', '30m': '30', '1h': '60', '4h': '240' }[sig.timeframe || '5m'] || '5';
             var tvHref = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(symbolToTv(sig.symbol)) + '&interval=' + tvIv;
             box.innerHTML = '<div class="snap-head"><b>' + escapeHtml(dispSym(sig.symbol)) + '　<span class="sc-tf mono">' + escapeHtml(sig.timeframe || '5m') + '</span>　' + dirText + '</b>' +
@@ -2547,7 +2569,6 @@
                 var running = st.state === 'running';
                 var head = '<div class="lights-sub">' + (running ? '⏳ 驗算中… ' + (st.done || 0) + ' / ' + (st.groups || 0) + ' 組　' : '') +
                     '已驗算：<b class="pos-text">✅ 正確 ' + (s.ok || 0) + ' 筆</b>　<b class="neg-text">❌ 無效 ' + (s.invalid || 0) + ' 筆</b>' +
-                    (st.missed ? '　漏記 ' + st.missed + ' 筆（重跑有、當時沒記到，只計數）' : '') +
                     (s.unchecked ? '　還沒驗算 ' + s.unchecked + ' 筆' : '') + '</div>';
                 var row = function(lab, g) {
                     return '<tr><td class="lab">' + lab + '</td><td>' + (g.n || 0) + '</td><td>' + (g.win_rate != null ? g.win_rate.toFixed(1) + '%' : '—') +
