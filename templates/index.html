@@ -2379,8 +2379,10 @@
         function anQuery() {
             anSummaryText();
             var res = document.getElementById('anResult');
+            var seq = anState.seq = (anState.seq || 0) + 1;   // 連續按很快時，只用最後一次的結果（舊的晚回來就丟掉）
             fetch('/api/analysis/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters: anState.f, group_by: anState.group, scope: anScope() }) })
                 .then(function(r) { return r.json(); }).then(function(j) {
+                    if (seq !== anState.seq) return;
                     if (!j.ok) { res.innerHTML = '<div class="empty">' + escapeHtml(j.error || '算不出來') + '</div>'; return; }
                     anState.last = j;
                     anRender(j);
@@ -2413,17 +2415,21 @@
                      }).join('') + '</tbody></table></div>';
             }
             var tr = (j.trades || []).slice(0, 150);
-            h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>含數據</th><th>燈</th><th>數據</th><th>警示</th><th>結果</th></tr></thead><tbody>' +
+            h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>含數據</th><th>燈</th><th>數據</th><th>警示</th><th>結果</th><th>盤面</th></tr></thead><tbody>' +
                 tr.map(function(t) {
                     var dataW = t.data_rel ? ({ support: '支持', oppose: '反向', none: '無', na: '?' }[t.data_rel] + (t.data_strength === 'strong' ? '強' : '')) : '—';
                     return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : '') + '</td>' +
                            '<td>' + (t.dir === 'long' ? '<span class="pos-text">▲ 多</span>' : '<span class="neg-text">▼ 空</span>') + '</td><td>' + t.tf + '</td><td class="mono">' + (t.score != null ? t.score : '—') + '</td><td class="mono">' + (t.score_mix != null ? t.score_mix : '—') + '</td>' +
-                           '<td class="mono">' + (t.lights != null ? t.lights : '—') + '</td><td>' + dataW + '</td><td class="an-w">' + ((t.warns && t.warns.length) ? '⚠ ' + t.warns.map(function(w) { return AN_WARN_S[w] || w; }).join('・') : '—') + '</td><td>' + (t.win ? '<span class="res-chip w">' + anSign(t.r) + 'R</span>' : '<span class="res-chip l">' + anSign(t.r) + 'R</span>') + '' + '</td></tr>';
+                           '<td class="mono">' + (t.lights != null ? t.lights : '—') + '</td><td>' + dataW + '</td><td class="an-w">' + ((t.warns && t.warns.length) ? '⚠ ' + t.warns.map(function(w) { return AN_WARN_S[w] || w; }).join('・') : '—') + '</td><td>' + (t.win ? '<span class="res-chip w">' + anSign(t.r) + 'R</span>' : '<span class="res-chip l">' + anSign(t.r) + 'R</span>') + '' + '</td>' +
+                           '<td><button class="snap-btn" type="button" data-ansnap="' + t.id + '">盤面</button></td></tr>';
                 }).join('') + '</tbody></table></div>';
             res.innerHTML = h;
             anCurve(s.curve || []);
             res.querySelectorAll('[data-ant]').forEach(function(r) {
                 r.addEventListener('click', function() { anGoCoin(this.getAttribute('data-ans'), +this.getAttribute('data-ant')); });
+            });
+            res.querySelectorAll('[data-ansnap]').forEach(function(b) {   // 盤面：進場當下的 K 棒＋數據
+                b.addEventListener('click', function(e) { e.stopPropagation(); openSnapshot(this.getAttribute('data-ansnap')); });
             });
         }
         function anCurve(pts) {
@@ -2987,7 +2993,9 @@
                         (isStockSym(r.symbol) ? '' : '<a class="lk-btn" href="' + cgUrl(r.base) + '" target="_blank" rel="noopener">Coinglass</a>') +
                         '<button class="lk-btn" id="lkClose">關閉</button>' +
                     '</div>' +
-                '</div>' + openHtml + tiles +
+                '</div>' + openHtml +
+                (r.incomplete ? '<div class="lk-open" style="border-color:var(--short);background:var(--short-soft)">⚠️ 這次有部分 K 線沒抓到（BingX 剛好忙線），所以有些燈號或欄位是空的。再按一次「查詢」就會重抓。</div>' : '') +
+                tiles +
                 '<div class="ds-wrap">' + dsFullHtml(r.data_sop, null, '數據分析｜' + r.base) + '</div>' +
                 '<div class="score-pair">' + lkScoreCol('long', r.score_long) + lkScoreCol('short', r.score_short) + '</div>' +
                 '<div class="lk-note">這是「如果現在進場」的試算，不是訊號，也不會被記錄或發通知。' +
