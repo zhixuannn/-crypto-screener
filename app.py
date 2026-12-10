@@ -856,7 +856,18 @@ def api_signal_snapshot(signal_id):
         snap = None
     keep = ('id', 'symbol', 'direction', 'entry_price', 'sl_price', 'tp_price', 'candle_time', 'detected_at',
             'status', 'closed_at', 'timeframe', 'total_score', 'score_max', 'score_note')
-    return jsonify({'ok': True, 'signal': {k: row.get(k) for k in keep}, 'snapshot': snap})
+    # 盤面要用白話講 OI 在變多還是變少：從訊號當下記的數據分析拿 1 小時的 OI、價格變化
+    oi_move = None
+    try:
+        sop = json.loads(row.get('data_sop') or 'null') or {}
+        oi, pc = sop.get('oi') or {}, sop.get('price_chg') or {}
+        if oi.get('chg_1h') is not None:
+            oi_move = {'oi_1h': oi.get('chg_1h'), 'oi_4h': oi.get('chg_4h'), 'px_1h': pc.get('1h')}
+    except Exception:
+        pass
+    sig = {k: row.get(k) for k in keep}
+    sig['oi_move'] = oi_move
+    return jsonify({'ok': True, 'signal': sig, 'snapshot': snap})
 
 
 @app.route('/api/signal/<int:signal_id>/data_sop')
