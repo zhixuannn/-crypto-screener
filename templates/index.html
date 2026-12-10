@@ -1625,10 +1625,14 @@
                 ['評分', sig.total_score != null ? sig.total_score + ' / ' + (sig.score_max || 100) : '—']
             ];
             var t = '<table class="snap-table"><tbody>' + rows.map(function(r) { return '<tr><td>' + r[0] + '</td><td class="mono">' + escapeHtml(String(r[1])) + '</td></tr>'; }).join('') + '</tbody></table>';
-            box.innerHTML = '<div class="snap-head"><b>' + escapeHtml(dispSym(sig.symbol)) + '　<span class="sc-tf mono">' + escapeHtml(sig.timeframe || '5m') + '</span>　' + dirText + '</b><button class="snap-close" type="button" aria-label="關閉">✕</button></div>' +
+            var tvIv = { '1m': '1', '5m': '5', '15m': '15', '30m': '30', '1h': '60', '4h': '240' }[sig.timeframe || '5m'] || '5';
+            var tvHref = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(symbolToTv(sig.symbol)) + '&interval=' + tvIv;
+            box.innerHTML = '<div class="snap-head"><b>' + escapeHtml(dispSym(sig.symbol)) + '　<span class="sc-tf mono">' + escapeHtml(sig.timeframe || '5m') + '</span>　' + dirText + '</b>' +
+                '<span style="display:flex;gap:8px;align-items:center"><a class="tv-link" href="' + tvHref + '" target="_blank" rel="noopener">開啟 TV</a>' +
+                '<button class="snap-close" type="button" aria-label="關閉">✕</button></span></div>' +
                 snapChartSvg(sig, snap) +
                 '<div class="snap-legend"><span><i style="background:var(--cyan)"></i>進場</span><span><i style="background:var(--short)"></i>止損</span><span><i style="background:var(--long)"></i>止盈</span><span><i style="background:rgba(255,201,77,0.6);height:8px"></i>訊號那根</span>' + (snap.after && snap.after.length ? '<span>虛線右邊＝進場後到出場</span>' : '') + '</div>' +
-                t + '<div class="snap-note">數據是訊號出現當下抓的。</div>';
+                t + '<div class="snap-note">數據是訊號出現當下抓的。按「開啟 TV」會打開同一個幣、同一個週期；在 TradingView 按 Alt＋G（Mac：⌥＋G），輸入 ' + escapeHtml(fmtTime(sig.candle_time)) + ' 就能跳到這筆單的時間。</div>';
             box.querySelector('.snap-close').addEventListener('click', closeSnapshot);
         }
 
