@@ -8,14 +8,14 @@ BingX 上的代號很長（例如 S&P500 叫 NCSISP5002USD-USDT），網站一�
 
 import re
 
-# BingX 代號 → (網站顯示的名字, TradingView 看圖用的代號)
+# BingX 代號 → (網站顯示的名字, TradingView 看圖用的代號：TV 上 BingX 的美股合約叫 BINGX:名字USDT.P，跟網站同一份 K 線)
 STOCKS = {
-    'NCSISP5002USD': ('SP500', 'SP:SPX'),
-    'NCSINASDAQ1002USD': ('NASDAQ100', 'NASDAQ:NDX'),
-    'NCSIRUSSELL20002USD': ('RUSSELL2000', 'TVC:RUT'),
-    'NCSIDOWJONES2USD': ('DOWJONES', 'TVC:DJI'),
-    'NCSKNVDA2USD': ('NVDA', 'NASDAQ:NVDA'),
-    'NCSKSPCX2USD': ('SPCX', 'NASDAQ:SPCX'),
+    'NCSISP5002USD': ('SP500', 'BINGX:SP500USDT.P'),
+    'NCSINASDAQ1002USD': ('NASDAQ100', 'BINGX:NASDAQ100USDT.P'),
+    'NCSIRUSSELL20002USD': ('RUSSELL2000', 'BINGX:RUSSELL2000USDT.P'),
+    'NCSIDOWJONES2USD': ('DOWJONES', 'BINGX:DOWJONESUSDT.P'),
+    'NCSKNVDA2USD': ('NVDA', 'BINGX:NVDAUSDT.P'),
+    'NCSKSPCX2USD': ('SPCX', 'BINGX:SPCXUSDT.P'),
 }
 
 # 查詢時可以打的別名（幣的代號優先：例如 SPX 是一個幣，不會被當成標普）
@@ -57,7 +57,7 @@ def tv_symbol(symbol: str):
     if b in STOCKS:
         return STOCKS[b][1]
     m = _PREFIX.match(b.upper())
-    return m.group(1) if m else None
+    return f'BINGX:{m.group(1)}USDT.P' if m else None
 
 
 def raw_base(name: str, known_bases=None):
