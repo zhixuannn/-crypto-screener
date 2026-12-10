@@ -74,6 +74,11 @@ def get_perpetual_symbols(exchange) -> list:
     return sorted(symbols)
 
 
+# K 棒收盤後要再等幾秒才拿來用：BingX 剛收盤那幾秒，最後一根的價格偶爾還沒定案（尤其美股、指數合約），
+# 太早拿會看到「還在變」的收盤價，結構（CHoCH／BOS）就可能判斷錯，跟 TradingView 對不上。
+SETTLE_MS = 20_000
+
+
 def fetch_ohlcv_retry(exchange, symbol: str, timeframe: str, limit: int, tries: int = 3, **kw):
     """抓 K 線，失敗（BingX 忙線、限速、逾時）就等一下再試，最多 tries 次。"""
     for i in range(tries):
@@ -97,12 +102,8 @@ def fetch_closed_candles(exchange, symbol: str, timeframe: str = '5m', limit: in
     timeframe_ms = exchange.parse_timeframe(timeframe) * 1000
     now_ms = int(time.time() * 1000)
 
-    # 如果最後一根的「收盤時間」還沒到，代表它還在跑，濾掉
-    last_candle = raw[-1]
-    if last_candle[0] + timeframe_ms > now_ms:
-        raw = raw[:-1]
-
-    return raw
+    # 還在跑、或剛收盤不到 SETTLE_MS 的 K 棒先不要（下一輪再拿，價格才定案）
+    return [c for c in raw if c[0] + timeframe_ms + SETTLE_MS <= now_ms]
 
 
 
@@ -125,9 +126,7 @@ def fetch_new_closed_candles(exchange, symbol: str, timeframe: str = '5m', since
         raw = exchange.fetch_ohlcv(symbol, timeframe=timeframe, since=fetch_since, limit=limit)
         if not raw:
             break
-        last_candle = raw[-1]
-        if last_candle[0] + timeframe_ms > now_ms:
-            raw = raw[:-1]
+        raw = [c for c in raw if c[0] + timeframe_ms + SETTLE_MS <= now_ms]   # 剛收盤的等價格定案再拿
         if not raw:
             break
         all_new.extend(raw)
