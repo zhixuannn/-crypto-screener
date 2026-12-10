@@ -744,6 +744,7 @@
             <div class="panel" id="byLightsBox"><div class="empty">載入中...</div></div>
             <div class="panel st-gap"><div class="chart-title">日線偏見：順勢還是逆勢<span class="count">順勢＝日偏見偏多時做多、偏空時做空</span></div><div id="biasDBox"></div></div>
             <div class="panel st-gap"><div class="chart-title">回採 vs 突破當根<span class="count">回採＝BOS 之後價格回到訂單塊才進場；突破當根＝BOS 那一根就直接進場</span></div><div id="retestBox"></div></div>
+            <div class="panel st-gap"><div class="chart-title">訊號驗算<span class="count">用 BingX 定案後的完整 K 線、照同一套 3+1 從頭重跑，重跑沒有的訊號標成無效、不算進統計</span></div><div id="auditBox"><div class="empty">載入中...</div></div></div>
 
             <div class="section-head"><span class="sh-left">單子本身</span></div>
             <div class="two-col">
@@ -1018,8 +1019,8 @@
         });
 
         // 美股、指數（BingX 的股票／指數合約）：代號很長，顯示好讀的名字；TV 看標的本身的圖
-        var STOCK_JS = { NCSISP5002USD: ['SP500', 'SP:SPX'], NCSINASDAQ1002USD: ['NASDAQ100', 'NASDAQ:NDX'], NCSIRUSSELL20002USD: ['RUSSELL2000', 'TVC:RUT'],
-                         NCSIDOWJONES2USD: ['DOWJONES', 'TVC:DJI'], NCSKNVDA2USD: ['NVDA', 'NASDAQ:NVDA'], NCSKSPCX2USD: ['SPCX', 'NASDAQ:SPCX'] };
+        var STOCK_JS = { NCSISP5002USD: ['SP500', 'BINGX:SP500USDT.P'], NCSINASDAQ1002USD: ['NASDAQ100', 'BINGX:NASDAQ100USDT.P'], NCSIRUSSELL20002USD: ['RUSSELL2000', 'BINGX:RUSSELL2000USDT.P'],
+                         NCSIDOWJONES2USD: ['DOWJONES', 'BINGX:DOWJONESUSDT.P'], NCSKNVDA2USD: ['NVDA', 'BINGX:NVDAUSDT.P'], NCSKSPCX2USD: ['SPCX', 'BINGX:SPCXUSDT.P'] };
         var STOCK_NAMES = {};
         for (var skk in STOCK_JS) STOCK_NAMES[STOCK_JS[skk][0]] = skk;
         function isStockSym(sym) { var b = String(sym || '').split('/')[0]; return /^NCS[IK].+2USD$/.test(b) || !!STOCK_NAMES[b]; }
@@ -1034,7 +1035,7 @@
             if (STOCK_NAMES[base]) base = STOCK_NAMES[base];
             if (STOCK_JS[base]) return STOCK_JS[base][1];
             var m = /^NCS[IK](.+?)2USD$/.exec(base);
-            if (m) return m[1];
+            if (m) return 'BINGX:' + m[1] + 'USDT.P';
             return 'BINGX:' + base + 'USDT.P';
         }
 
@@ -2538,6 +2539,25 @@
             }).join('');
             return '<div class="st-scroll"><table class="st-table"><thead><tr><th>' + escapeHtml(head || '') + '</th><th>做多</th><th>做空</th><th>合計</th><th>總R</th></tr></thead><tbody>' + b + '</tbody></table></div>';
         }
+        function loadAudit() {
+            var box = document.getElementById('auditBox');
+            if (!box) return;
+            fetch('/api/signal-audit').then(function(r) { return r.json(); }).then(function(j) {
+                var s = j.summary || {}, st = j.status || {}, b = s.before || {}, a = s.after || {}, x = s.invalid_closed || {};
+                var running = st.state === 'running';
+                var head = '<div class="lights-sub">' + (running ? '⏳ 驗算中… ' + (st.done || 0) + ' / ' + (st.groups || 0) + ' 組　' : '') +
+                    '已驗算：<b class="pos-text">✅ 正確 ' + (s.ok || 0) + ' 筆</b>　<b class="neg-text">❌ 無效 ' + (s.invalid || 0) + ' 筆</b>' +
+                    (st.missed ? '　漏記 ' + st.missed + ' 筆（重跑有、當時沒記到，只計數）' : '') +
+                    (s.unchecked ? '　還沒驗算 ' + s.unchecked + ' 筆' : '') + '</div>';
+                var row = function(lab, g) {
+                    return '<tr><td class="lab">' + lab + '</td><td>' + (g.n || 0) + '</td><td>' + (g.win_rate != null ? g.win_rate.toFixed(1) + '%' : '—') +
+                           '</td><td class="' + ((g.r || 0) >= 0 ? 'pos-text' : 'neg-text') + '">' + ((g.r || 0) >= 0 ? '+' : '') + (g.r || 0) + 'R</td></tr>';
+                };
+                var tbl = '<div class="st-scroll"><table class="st-table"><thead><tr><th>3+1 已結束的單</th><th>筆數</th><th>勝率</th><th>總R</th></tr></thead><tbody>' +
+                          row('修正前（含無效的單）', b) + row('修正後（統計頁現在用的）', a) + row('被拿掉的無效單', x) + '</tbody></table></div>';
+                box.innerHTML = head + tbl;
+            }).catch(function() { box.innerHTML = '<div class="empty">驗算資料暫時抓不到</div>'; });
+        }
         function retestHtml(e) {
             var rows = e.retest || [], need = 30;
             var g = function(lab) { return (rows.filter(function(x) { return x.label.indexOf(lab) >= 0; })[0] || { all: { n: 0 } }).all; };
@@ -2622,6 +2642,7 @@
             document.getElementById('lightsXBox').innerHTML = crossTable(e.lights_x, '紅綠燈順勢燈數');
             document.getElementById('biasDBox').innerHTML = dirTable(e.bias_d, '日線偏見');
             document.getElementById('retestBox').innerHTML = retestHtml(e);
+            loadAudit();
             document.getElementById('scoreXBox').innerHTML = crossTable(e.score_x, '分數');
             var q = e.quadrant || {}, z = e.zone || {};
             document.getElementById('dataDetailBox').innerHTML =
