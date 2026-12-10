@@ -74,12 +74,23 @@ def get_perpetual_symbols(exchange) -> list:
     return sorted(symbols)
 
 
+def fetch_ohlcv_retry(exchange, symbol: str, timeframe: str, limit: int, tries: int = 3, **kw):
+    """抓 K 線，失敗（BingX 忙線、限速、逾時）就等一下再試，最多 tries 次。"""
+    for i in range(tries):
+        try:
+            return exchange.fetch_ohlcv(symbol, timeframe=timeframe, limit=limit, **kw)
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(0.7 * (i + 1))
+
+
 def fetch_closed_candles(exchange, symbol: str, timeframe: str = '5m', limit: int = 500) -> list:
     """
     抓取指定交易對的K線，並把「還在跑、還沒收盤」的最後一根濾掉。
     回傳格式: [[timestamp_ms, open, high, low, close, volume], ...]，由舊到新排序。
     """
-    raw = exchange.fetch_ohlcv(symbol, timeframe=timeframe, limit=limit)
+    raw = fetch_ohlcv_retry(exchange, symbol, timeframe, limit)
     if not raw:
         return []
 
