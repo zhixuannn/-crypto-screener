@@ -150,6 +150,10 @@ def _scan_one_symbol_stateful_impl(symbol: str, tf: str = None, force: bool = Fa
                 return symbol, [], []
             state, result_signals = strategy.advance_state(state, new_candles, rr=TP_RR)
             last_candle_time = new_candles[-1][0]
+            # 保險：有出訊號、或超過 1 小時沒校正 → 用最新 1000 根完整 K 線從頭重算一次，以重算的結果為準
+            #（網站存著的狀態萬一跟 TradingView 跑歪了，錯的訊號會被擋掉、漏掉的會補出來）
+            if result_signals or time.time() * 1000 - state.get('_rebuilt_at', 0) > REBUILD_MS:
+                state, result_signals = _rebuild_state(exchange, symbol, tf, state, new_candles, result_signals)
 
         database.save_symbol_state(
             key, strategy.state_to_json(state), last_candle_time, int(time.time() * 1000)
@@ -159,6 +163,32 @@ def _scan_one_symbol_stateful_impl(symbol: str, tf: str = None, force: bool = Fa
     except Exception as e:
         logger.warning(f'[XUAN] 掃描 {symbol} {tf} 失敗: {e}')
         return symbol, [], []
+
+
+REBUILD_MS = 3_600_000
+
+
+def _rebuild_state(exchange, symbol, tf, state, new_candles, signals):
+    """用最新的完整 K 線重建 3+1 狀態，回傳 (新狀態, 這批新 K 棒裡的訊號)。抓不到資料就沿用原本的。"""
+    try:
+        candles = exchange_client.fetch_closed_candles(exchange, symbol, timeframe=tf, limit=BOOTSTRAP_CANDLE_LIMIT)
+        first_new, last_new = new_candles[0][0], new_candles[-1][0]
+        if len(candles) < SWING_LENGTH * 30 or candles[-1][0] < last_new or candles[0][0] >= first_new:
+            return state, signals
+        hist = [c for c in candles if c[0] < first_new]
+        fresh = [c for c in candles if first_new <= c[0] <= last_new]
+        st2 = strategy.new_state(swing_len=SWING_LENGTH)
+        st2, _ = strategy.advance_state(st2, hist, rr=TP_RR)
+        st2, sigs2 = strategy.advance_state(st2, fresh, rr=TP_RR)
+        st2['_rebuilt_at'] = int(time.time() * 1000)
+        old = {(x.candle_time, x.direction) for x in signals}
+        new = {(x.candle_time, x.direction) for x in sigs2}
+        if old != new:
+            logger.warning(f'[XUAN 驗算] {symbol} {tf} 重算結果不同：原本 {sorted(old)} → 重算 {sorted(new)}（以重算為準）')
+        return st2, sigs2
+    except Exception as e:
+        logger.info(f'[XUAN 驗算] {symbol} {tf} 重算失敗，沿用原本狀態: {e}')
+        return state, signals
 
 
 def _advance_liquidity(exchange, symbol: str, tf: str, new_candles: list, bootstrap: bool) -> list:
@@ -1118,6 +1148,13 @@ def push_test():
     return jsonify({'ok': ok, 'error': None if ok else '找不到這台裝置的訂閱，請重新開啟通知'})
 
 
+@app.route('/api/signal-audit')
+def api_signal_audit():
+    """訊號驗算的進度，和被判定無效的訊號清單。"""
+    import audit_signals
+    return jsonify({'status': audit_signals.read_status(), 'summary': audit_signals.summary()})
+
+
 @app.route('/api/retest-backfill')
 def api_retest_backfill():
     """舊訊號補算回採的進度。"""
@@ -1188,6 +1225,9 @@ threading.Thread(target=flow.loop, daemon=True, name='flow').start()
 # 舊的 3+1 訊號補算「回採／突破當根」：開機 5 分鐘後背景跑一次（只處理還沒填的）
 import backfill_retest
 backfill_retest.start_later(300)
+# 以前記下來的 3+1 訊號用完整 K 線驗算一次，對不上的標成無效（開機 7 分鐘後背景跑）
+import audit_signals
+audit_signals.start_later(420)
 # 自動下單：背景每分鐘檢查結單／作廢（開機 150 秒後才開始，避開 gunicorn 複製程序）
 threading.Thread(target=bot.loop, daemon=True, name='bot').start()
 # 舊數據紀錄改用計分制：等 2 分鐘再跑。開機時 gunicorn 會複製程序，這時如果剛好拿著資料庫的鎖，
