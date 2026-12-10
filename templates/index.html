@@ -1607,6 +1607,18 @@
                    '<text x="' + (W - padR) + '" y="' + (H - 6) + '" fill="var(--text-dim)" font-size="11" text-anchor="end">' + fmtTime(bars[n - 1][0]) + '</text>';
             return '<svg class="snap-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="訊號前後的 K 線">' + out + '</svg>';
         }
+        // TradingView「前往」(Alt+G) 要分開填日期、時間，而且用的是圖表右下角設定的時區：台灣時間、UTC 都列出來
+        function tvGotoHtml(ms) {
+            if (!ms) return '';
+            var f = function(off) {
+                var d = new Date(ms + off * 3600e3), p = function(x) { return (x < 10 ? '0' : '') + x; };
+                return { d: d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()), t: p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) };
+            };
+            var tw = f(8), u = f(0);
+            return '<div class="snap-note" style="margin-top:6px;line-height:1.7">📍 <b>在 TV 跳到這筆單</b>：按 Alt＋G（Mac：⌥＋G），日期填 <b class="mono">' + tw.d + '</b>、時間填 <b class="mono">' + tw.t + '</b>。' +
+                   '<br>要先確認 TV 右下角的時區是 <b>(UTC+8) 台北</b>；如果你的 TV 是 <b>UTC</b>，就改填日期 <b class="mono">' + u.d + '</b>、時間 <b class="mono">' + u.t + '</b>。' +
+                   '<br>跳過去的那根就是訊號 K 棒，進場是在它收盤的那一刻。</div>';
+        }
         function renderSnapshot(box, j) {
             if (!j || !j.ok) { box.querySelector('.empty').textContent = '找不到這筆訊號'; return; }
             var sig = j.signal, snap = j.snapshot || {}, d = snap.data || {};
@@ -1632,7 +1644,7 @@
                 '<button class="snap-close" type="button" aria-label="關閉">✕</button></span></div>' +
                 snapChartSvg(sig, snap) +
                 '<div class="snap-legend"><span><i style="background:var(--cyan)"></i>進場</span><span><i style="background:var(--short)"></i>止損</span><span><i style="background:var(--long)"></i>止盈</span><span><i style="background:rgba(255,201,77,0.6);height:8px"></i>訊號那根</span>' + (snap.after && snap.after.length ? '<span>虛線右邊＝進場後到出場</span>' : '') + '</div>' +
-                t + '<div class="snap-note">數據是訊號出現當下抓的。按「開啟 TV」會打開同一個幣、同一個週期；在 TradingView 按 Alt＋G（Mac：⌥＋G），輸入 ' + escapeHtml(fmtTime(sig.candle_time)) + ' 就能跳到這筆單的時間。</div>';
+                t + '<div class="snap-note">數據是訊號出現當下抓的。</div>' + tvGotoHtml(sig.candle_time);
             box.querySelector('.snap-close').addEventListener('click', closeSnapshot);
         }
 
