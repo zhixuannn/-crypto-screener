@@ -89,7 +89,7 @@ def compute_lights(symbol: str, ref_ms: int, tfs=None) -> dict:
         if tfs and tf not in tfs:
             continue
         try:
-            raw = ex.fetch_ohlcv(symbol, timeframe=tf, limit=40) or []
+            raw = exchange_client.fetch_ohlcv_retry(ex, symbol, tf, 40) or []
             closed = [c for c in raw if c[0] + ms <= ref_ms]
             d = None
             for j in range(len(closed), 1, -1):
