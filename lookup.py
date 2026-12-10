@@ -206,6 +206,10 @@ def lookup(raw_symbol: str) -> dict:
     result['took_ms'] = int((time.time() - t0) * 1000)
     logger.info(f'[查幣] {symbol} 完成，耗時 {result["took_ms"]} ms')
 
+    incomplete = result['incomplete'] or not lights or any(v is None for v in lights.values())
+    result['incomplete'] = incomplete
+    if incomplete:      # 有資料沒抓到：不放快取，下一次按查詢就會重抓
+        return result
     with _cache_lock:
         _cache[base] = (time.time(), result)
         if len(_cache) > 200:
