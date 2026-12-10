@@ -67,6 +67,7 @@ def init_db():
             ('mae_r', 'REAL'),      # 進場後最多往不利方向走了幾 R
             ('retest', 'INTEGER'),  # 3+1：1＝回採進場、0＝突破當根（BOS 同一根）、NULL＝上線前／不知道
             ('wait_bars', 'INTEGER'),  # 3+1：BOS 之後等了幾根K棒才進場
+            ('audit_note', 'TEXT'),  # 驗算結果：ok＝用完整K線重算也有這筆；invalid 的單會寫原本的結果和原因
         ]:
             try:
                 conn.execute(f'ALTER TABLE signals ADD COLUMN {col_name} {col_type}')
@@ -308,11 +309,11 @@ def get_recent_signals(limit: int = 100, strategy: str = None) -> list:
         cols = _list_cols(conn)
         if strategy:
             rows = conn.execute(
-                f'SELECT {cols} FROM signals WHERE strategy = ? ORDER BY detected_at DESC LIMIT ?', (strategy, limit)
+                f"SELECT {cols} FROM signals WHERE strategy = ? AND status != 'invalid' ORDER BY detected_at DESC LIMIT ?", (strategy, limit)
             ).fetchall()
         else:
             rows = conn.execute(
-                f'SELECT {cols} FROM signals ORDER BY detected_at DESC LIMIT ?', (limit,)
+                f"SELECT {cols} FROM signals WHERE status != 'invalid' ORDER BY detected_at DESC LIMIT ?", (limit,)
             ).fetchall()
         conn.close()
         return [dict(row) for row in rows]
@@ -322,7 +323,8 @@ def get_symbol_trades(symbol_base: str, strategy: str = None, timeframe: str = N
                       start_ms: int = None, end_ms: int = None, limit: int = 300) -> list:
     """某個幣的訊號（統計頁「幣種進出場」用），新到舊。symbol_base 例如 'SOL'。"""
     q = ("SELECT id, symbol, direction, entry_price, sl_price, tp_price, status, candle_time, detected_at, closed_at, "
-         "timeframe, total_score, score_max, lights, data_brief, mfe_r, mae_r, warning FROM signals WHERE symbol LIKE ?")
+         "timeframe, total_score, score_max, lights, data_brief, mfe_r, mae_r, warning FROM signals WHERE symbol LIKE ? "
+         "AND status != 'invalid'")
     params = [symbol_base + '/%']
     if strategy:
         q += ' AND strategy = ?'
