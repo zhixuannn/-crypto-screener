@@ -256,7 +256,7 @@ def _push_new(strategy, symbol, signal, timeframe, score=None):
 
 
 def tf_label(tf, strategy: str = 'xuan') -> str:
-    name = '流動性' if strategy == 'liq' else 'XUAN 3+1'
+    name = '流動性' if strategy == 'liq' else '3+1 ICT' if strategy == 'ict' else 'XUAN 3+1'
     return f'{name} · {tf or TIMEFRAME}'
 
 
@@ -319,17 +319,14 @@ def check_open_signal(row: dict):
             except Exception as e:
                 logger.warning(f'[推播] 結單通知失敗: {e}')
             snapshot.capture_exit(row['id'], symbol, tf, row['candle_time'], closed_at)
-            notify_set = LIQ_NOTIFY_TIMEFRAMES if row.get('strategy') == 'liq' else NOTIFY_TIMEFRAMES
-            if tf in notify_set:
-                message = notifier.format_close_message(symbol, direction, status, row['entry_price'], exit_price, strategy_label=strategy_label)
-                notifier.send_telegram_message(message)
+            # Telegram 只發 TradingView 傳來的訊號；網站自己的止盈／止損結果不發（手機推播照舊）
             logger.info(f'[{strategy_label}] {symbol} {direction} 已{"止盈" if hit_tp else "止損"}')
     except Exception as e:
         logger.warning(f'檢查未平倉訊號 {symbol} 失敗: {e}')
 
 
 def check_open_signals():
-    open_signals = [r for r in database.get_open_signals() if (r.get('strategy') or 'xuan') in ('xuan', 'liq')]
+    open_signals = [r for r in database.get_open_signals() if (r.get('strategy') or 'xuan') in ('xuan', 'liq', 'ict')]
     if not open_signals:
         return
     logger.info(f'檢查 {len(open_signals)} 筆未平倉訊號...')
@@ -404,11 +401,7 @@ def process_signals(symbol: str, signals: list, timeframe: str, source: str = 's
                                  signal.candle_time, timeframe, origin=('tv' if source == 'tv' else 'site'), score=score)
         except Exception as e:
             logger.warning(f'[紙上] 記錄失敗: {e}')
-        message = notifier.format_signal_message(
-            symbol, signal.direction, signal.entry_price, signal.sl_price, signal.tp_price, timeframe,
-            strategy_label=tf_label(timeframe), score=score, source=source
-        )
-        notifier.send_telegram_message(message)
+        # Telegram 只發 TradingView 傳來的訊號：網站自己掃到的 3+1 只送自動下單（上面 bot.on_signal），不發 Telegram
     return counts
 
 
@@ -451,11 +444,7 @@ def process_liq_signals(symbol: str, signals: list, timeframe: str) -> dict:
         except Exception as e:
             logger.warning(f'[自動下單] 流動性訊號處理失敗: {e}')
         logger.info(f'[{tf_label(timeframe, "liq")}] 新訊號: {symbol} {signal.direction} @ {signal.entry_price} SL {signal.sl_price}')
-        if timeframe in LIQ_NOTIFY_TIMEFRAMES:
-            message = notifier.format_signal_message(
-                symbol, signal.direction, signal.entry_price, signal.sl_price, signal.tp_price, timeframe,
-                strategy_label=tf_label(timeframe, 'liq'), score=None, source='site')
-            notifier.send_telegram_message(message)
+        # 網站自己掃到的流動性訊號不發 Telegram（Telegram 只發 TradingView 傳來的訊號）
     return counts
 
 
@@ -778,7 +767,7 @@ def handle_liq_alert(symbol, timeframe, direction, entry, sl, tp1, candle_time):
     try:
         import journal.paper as _paper
         added = _paper.record_liquidity(symbol, direction, entry, sl, tp1, candle_time, timeframe)
-        if added:
+        if added and stocks.display(symbol).upper() in bot.BOT_SYMBOLS:   # Telegram 只發那 10 個商品
             msg = notifier.format_signal_message(symbol, direction, entry, sl, tp1, timeframe,
                                                  strategy_label='流動性策略', source='tv')
             notifier.send_telegram_message(msg)
@@ -814,6 +803,96 @@ def webhook_tv_liq():
     return jsonify({'ok': True}), 200
 
 
+def _ict_ccxt_symbol(raw):
+    """'BINGX:BNBUSDT.P' → 'BNB/USDT:USDT'；美股 'BINGX:SP500USDT.P' → 'NCSISP5002USD/USDT:USDT'。"""
+    sym = normalize_tv_symbol(raw)
+    if not sym:
+        return None
+    base = sym.split('/')[0]
+    return f"{stocks.raw_base(base) or base}/USDT:USDT"
+
+
+def handle_ict_alert(symbol, timeframe, direction, entry, sl, tps, candle_time):
+    """3+1 ICT：TradingView 已經算好進場／止損 → 記成「3+1 ICT」策略（統計頁可以切換看）＋發 Telegram。
+    只記自動下單那 10 個商品；另外記一筆紙上單，用來比較抱到 TP1／TP2／TP3 的成績。"""
+    try:
+        name = stocks.display(symbol)
+        if name.upper() not in bot.BOT_SYMBOLS:
+            logger.info(f'[3+1 ICT 警報] {name} 不在統計的 10 個商品裡，略過')
+            return
+        if database.signal_already_recorded(symbol, direction, candle_time, strategy='ict', timeframe=timeframe):
+            return
+        with _signal_lock:
+            signal_id = database.record_signal(symbol, direction, entry, sl, tps[0], candle_time, int(time.time() * 1000),
+                                               strategy='ict', timeframe=timeframe, source='tv')
+        if not signal_id:
+            return
+        try:
+            snapshot.capture_entry(signal_id, symbol, timeframe, candle_time)
+        except Exception as e:
+            logger.warning(f'[3+1 ICT 警報] {name} 盤面紀錄失敗: {e}')
+        try:
+            import journal.paper as _paper
+            _paper.record_ict(symbol, direction, entry, sl, tps, candle_time, timeframe)
+        except Exception as e:
+            logger.warning(f'[3+1 ICT 警報] {name} 紙上單紀錄失敗: {e}')
+        side = '🟢 做多' if direction == 'long' else '🔴 做空'
+        risk_pct = abs(entry - sl) / entry * 100
+        fmt = lambda v: f'{v:,.6g}'
+        lines = [f'3+1 ICT {side}｜{name} {timeframe}', f'進場：{fmt(entry)}', f'止損：{fmt(sl)}（{risk_pct:.2f}%）']
+        lines += [f'TP{i + 1}：{fmt(tp)}' for i, tp in enumerate(tps)]
+        notifier.send_telegram_message('\n'.join(lines))
+    except Exception as e:
+        logger.warning(f'[3+1 ICT 警報] 處理 {symbol} 失敗: {e}')
+
+
+_ICT_NUM = r'([-+]?\d[\d,]*\.?\d*(?:[eE][-+]?\d+)?)'
+
+
+def _parse_ict_text(text):
+    """解析指標 alert() 的文字：3+1 做多｜BINGX:BNBUSDT.P 5｜進場 612.3｜止損 605.1｜TP1 619.5｜TP2 623.1｜TP3 626.7"""
+    t = str(text or '')
+    m = re.search(r'3\+1\s*(做多|做空)\s*[｜|]\s*([^\s｜|]+)\s+([0-9A-Za-z]+)', t)
+    if not m:
+        return None
+    num = lambda key: (lambda mm: float(mm.group(1).replace(',', '')) if mm else None)(re.search(key + r'\s*' + _ICT_NUM, t))
+    tps = [num(f'TP{i}') for i in (1, 2, 3)]
+    return {'dir': 'long' if m.group(1) == '做多' else 'short', 'symbol': m.group(2), 'tf': m.group(3),
+            'entry': num('進場'), 'sl': num('止損'), 'tps': [x for x in tps if x]}
+
+
+@app.route('/webhook/tv-ict', methods=['POST'])
+def webhook_tv_ict():
+    """
+    TradingView「3+1 ICT」指標的 alert() 訊息，網址：/webhook/tv-ict?key=你的密碼
+    訊息就是指標寫好的那行文字（建立警報時條件選「任何 alert() 函數呼叫」），例如：
+    3+1 做多｜BNBUSDT.P 5｜進場 612.3｜止損 605.1
+    （有寫 TP1～TP3 就用寫的；沒寫就照 1R／1.5R／2R 自己算）
+    """
+    if not TV_WEBHOOK_SECRET:
+        return jsonify({'ok': False, 'error': 'server secret not configured'}), 503
+    given = str(request.args.get('key') or '')
+    if not hmac.compare_digest(given.encode(), TV_WEBHOOK_SECRET.encode()):
+        return jsonify({'ok': False, 'error': 'unauthorized'}), 401
+    d = _parse_ict_text(request.get_data(as_text=True))
+    if not d:
+        return jsonify({'ok': False, 'error': 'bad message'}), 400
+    symbol = _ict_ccxt_symbol(d['symbol'])
+    timeframe = normalize_tv_timeframe(d['tf'])
+    entry, sl, tps, direction = d['entry'], d['sl'], d['tps'], d['dir']
+    if entry and sl and not tps:     # 訊息裡沒寫止盈：照指標預設 1R／1.5R／2R 自己算
+        sign = 1 if direction == 'long' else -1
+        tps = [entry + sign * abs(entry - sl) * rr for rr in (1.0, 1.5, 2.0)]
+    if not symbol or not timeframe or not entry or not sl or not tps:
+        return jsonify({'ok': False, 'error': 'bad payload'}), 400
+    if (direction == 'long' and not (sl < entry < tps[0])) or (direction == 'short' and not (tps[0] < entry < sl)):
+        return jsonify({'ok': False, 'error': 'sl/tp on wrong side'}), 400
+    tf_ms = TF_MS.get(timeframe, 300_000)
+    candle_time = int(time.time() * 1000) // tf_ms * tf_ms - tf_ms      # 警報在 K 棒收盤時響：訊號那根＝剛收盤的那根
+    _tv_pool.submit(handle_ict_alert, symbol, timeframe, direction, entry, sl, tps, candle_time)
+    return jsonify({'ok': True}), 200
+
+
 @app.route('/api/tv-alerts')
 def api_tv_alerts():
     """最近收到的 TV 警報，以及網站有沒有對上 (用來檢查兩邊判斷是否一致)。"""
@@ -842,7 +921,7 @@ def api_data():
     start_ms, end_ms = resolve_time_range(request.args)
     tf = request.args.get('tf')
     tf = tf if tf in SCAN_TIMEFRAMES else None
-    strat = 'liq' if request.args.get('strat') == 'liq' else 'xuan'
+    strat = request.args.get('strat') if request.args.get('strat') in ('liq', 'ict') else 'xuan'
     return jsonify(build_dashboard_data(start_ms, end_ms, tf, strat))
 
 
@@ -894,7 +973,7 @@ def api_coin_trades():
     start_ms, end_ms = resolve_time_range(request.args)
     tf = request.args.get('tf')
     tf = tf if tf in SCAN_TIMEFRAMES else None
-    strat = 'liq' if request.args.get('strat') == 'liq' else 'xuan'
+    strat = request.args.get('strat') if request.args.get('strat') in ('liq', 'ict') else 'xuan'
     raw = stocks.raw_base(base) or base      # 美股：SP500 → NCSISP5002USD
     return jsonify({'ok': True, 'base': base, 'trades': database.get_symbol_trades(raw, strat, tf, start_ms, end_ms)})
 
