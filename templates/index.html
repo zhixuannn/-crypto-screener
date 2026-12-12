@@ -612,6 +612,7 @@
                     <span class="tf-bar list-tf strat-bar">
                         <button class="strat-btn active" data-strat="xuan">3+1</button>
                         <button class="strat-btn" data-strat="liq">流動性</button>
+                        <button class="strat-btn" data-strat="ict">3+1 ICT</button>
                     </span>
                     <span class="tf-bar list-tf" id="listTfBar">
                         <button class="tf-btn active" data-tf="5m">5m</button>
@@ -660,6 +661,7 @@
                 <span>策略</span>
                 <button class="strat-btn active" data-strat="xuan">3+1</button>
                 <button class="strat-btn" data-strat="liq">流動性</button>
+                <button class="strat-btn" data-strat="ict">3+1 ICT</button>
             </div>
             <div class="tf-bar" id="tfBar">
                 <span>週期</span>
@@ -2170,7 +2172,7 @@
             if (!box) return;
             var e = (o && o.extra) || {}, base = o && o.win_rate, pts = [];
             var scope = ({ today: '今天', '7d': '近 7 天', '30d': '近 30 天', all: '全部', custom: '自訂範圍' }[currentRange] || '') + '・' +
-                        (currentStrat === 'liq' ? '流動性' : '3+1') + '・' + (currentTf === 'all' ? '5m＋15m' : currentTf);
+                        (currentStrat === 'liq' ? '流動性' : currentStrat === 'ict' ? '3+1 ICT' : '3+1') + '・' + (currentTf === 'all' ? '5m＋15m' : currentTf);
             if (!o || !o.total) { box.innerHTML = '<h3>重點摘要</h3><div class="sub">' + scope + '</div>' + stPt('📭', '這個範圍還沒有已結束的單', null, true); return; }
             // 時段
             var ss = (e.session || []).filter(function(g) { return g.n >= ST_MIN_N && g.win_rate != null; });
@@ -2237,7 +2239,7 @@
         var anState = { f: {}, group: '', meta: null, hist: [], timer: null, inited: false, last: null };
         var AN_DEFS = [
             { sec: '基本' },
-            { k: 'strategy', l: '策略', o: [['xuan', '3+1'], ['liq', '流動性']] },
+            { k: 'strategy', l: '策略', o: [['xuan', '3+1'], ['liq', '流動性'], ['ict', '3+1 ICT']] },
             { k: 'tf', l: '週期', o: [['5m', '5m'], ['15m', '15m']] },
             { k: 'dir', l: '方向', o: [['long', '做多'], ['short', '做空']] },
             { k: 'result', l: '結果', o: [['loss', '❌ 只看虧損（止損）'], ['win', '✅ 只看獲利（止盈）']] },
@@ -2457,7 +2459,7 @@
             h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>含數據</th><th>燈</th><th>數據</th><th>警示</th><th>結果</th><th>盤面</th></tr></thead><tbody>' +
                 tr.map(function(t) {
                     var dataW = t.data_rel ? ({ support: '支持', oppose: '反向', none: '無', na: '?' }[t.data_rel] + (t.data_strength === 'strong' ? '強' : '')) : '—';
-                    return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : '') + '</td>' +
+                    return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : t.strategy === 'ict' ? ' <small>ICT</small>' : '') + '</td>' +
                            '<td>' + (t.dir === 'long' ? '<span class="pos-text">▲ 多</span>' : '<span class="neg-text">▼ 空</span>') + '</td><td>' + t.tf + '</td><td class="mono">' + (t.score != null ? t.score : '—') + '</td><td class="mono">' + (t.score_mix != null ? t.score_mix : '—') + '</td>' +
                            '<td class="mono">' + (t.lights != null ? t.lights : '—') + '</td><td>' + dataW + '</td><td class="an-w">' + ((t.warns && t.warns.length) ? '⚠ ' + t.warns.map(function(w) { return AN_WARN_S[w] || w; }).join('・') : '—') + '</td><td>' + (t.win ? '<span class="res-chip w">' + anSign(t.r) + 'R</span>' : '<span class="res-chip l">' + anSign(t.r) + 'R</span>') + '' + '</td>' +
                            '<td><button class="snap-btn" type="button" data-ansnap="' + t.id + '">盤面</button></td></tr>';
@@ -3104,7 +3106,7 @@
         // 週期按鈕：訊號列表（5m／15m）跟統計頁連動；統計頁多一個「全部」，點它只影響統計
         var currentTf = '5m';
         var listTf = '5m';
-        var currentStrat = 'xuan';   // 'xuan'＝3+1、'liq'＝流動性；總覽和統計連動
+        var currentStrat = 'xuan';   // 'xuan'＝3+1、'liq'＝流動性、'ict'＝3+1 ICT（TradingView 警報）；總覽和統計連動
         function buildQueryString() {
             return buildRangeQuery() + (currentTf !== 'all' ? '&tf=' + currentTf : '') + (currentStrat !== 'xuan' ? '&strat=' + currentStrat : '');
         }
@@ -3175,7 +3177,7 @@
                 for (var k = 0; k < stratButtons.length; k++) {
                     stratButtons[k].classList.toggle('active', stratButtons[k].getAttribute('data-strat') === currentStrat);
                 }
-                document.getElementById('sigTitle').textContent = currentStrat === 'liq' ? '流動性訊號' : 'XUAN 3+1 訊號';
+                document.getElementById('sigTitle').textContent = currentStrat === 'liq' ? '流動性訊號' : currentStrat === 'ict' ? '3+1 ICT 訊號（TradingView）' : 'XUAN 3+1 訊號';
                 fetchAndRender();
             });
         }
