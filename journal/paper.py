@@ -19,7 +19,7 @@ from .store import get_store, now_iso
 logger = logging.getLogger(__name__)
 
 PAPER_RISK = float(os.environ.get('PAPER_RISK_U', '10'))
-ORIGIN_NAME = {'site': '網站掃描', 'tv': 'TV 警報', 'liq': '流動性 TV 警報'}
+ORIGIN_NAME = {'site': '網站掃描', 'tv': 'TV 警報', 'liq': '流動性 TV 警報', 'ict': '3+1 ICT · TV 警報'}
 TF_MS = {'1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000, '4h': 14_400_000}
 
 _settle_lock = threading.Lock()
@@ -138,10 +138,86 @@ def record_liquidity(symbol, direction, entry, sl, tp1, candle_time, timeframe):
         return False
 
 
+# ---------------------------------------------------------------- 3+1 ICT（TradingView 警報，三個止盈都記）
+def record_ict(symbol, direction, entry, sl, tps, candle_time, timeframe):
+    """TradingView「3+1 ICT」警報呼叫這個；回傳新增的那筆（重複的回傳 None）。
+    tps＝[TP1, TP2, TP3]：一路追蹤到「打到最後一個止盈」或「打到止損」才結單，中間碰到哪個止盈都記在 raw.max_tp。"""
+    try:
+        store = get_store()
+        entry, sl = float(entry), float(sl)
+        tps = [float(x) for x in tps if x]
+        if not entry or not sl or entry == sl or not tps:
+            return None
+        if (direction == 'long' and sl >= entry) or (direction == 'short' and sl <= entry):
+            return None
+        risk = abs(entry - sl)
+        jsym = _journal_symbol(symbol)
+        ext = f'paper:ict:{jsym}:{timeframe}:{direction}:{int(candle_time)}'
+        with _write_lock:
+            if store.find_by_external(ext):
+                return None
+            side_word = '做多' if direction == 'long' else '做空'
+            open_ms = int(candle_time) + TF_MS.get(timeframe, 300_000)   # 訊號那根收盤時進場
+            row = store.insert_trade({
+                'source': 'paper', 'external_id': ext, 'symbol': jsym, 'side': direction, 'status': 'open',
+                'open_time': _iso(open_ms), 'entry': entry, 'sl': sl, 'tps': tps,
+                'qty': PAPER_RISK / risk, 'risk_amount': PAPER_RISK, 'setup': '3+1 ICT · TV 警報',
+                'order_type': 'market', 'conditions': [f'3+1 ICT {side_word}', f'{timeframe} 訊號'],
+                'raw': {'ccxt_symbol': symbol, 'tf': timeframe, 'origin': 'ict', 'candle_time': int(candle_time),
+                        'max_tp': 0, 'rrs': [round(abs(x - entry) / risk, 2) for x in tps]},
+            })
+        logger.info(f'[紙上] 新增 3+1 ICT {jsym} {direction} {timeframe} @ {entry}')
+        return row
+    except Exception:
+        logger.exception('[紙上] 記錄 3+1 ICT 訊號失敗')
+        return None
+
+
+def _check_ict(ex, t, taker):
+    import exchange_client
+    raw = dict(t.get('raw') or {})
+    sym, tf = raw.get('ccxt_symbol'), raw.get('tf') or '5m'
+    entry, sl = float(t['entry']), float(t['sl'])
+    tps = [float(x) for x in (t.get('tps') or [])]
+    if not sym or not tps:
+        return None
+    since = int(raw.get('checked_until') or raw.get('candle_time') or (_to_ms(t['open_time']) - TF_MS.get(tf, 300_000)))
+    candles = exchange_client.fetch_new_closed_candles(ex, sym, tf, since_ms=since)
+    long = t['side'] == 'long'
+    tf_ms = TF_MS.get(tf, 300_000)
+    before = int(raw.get('max_tp') or 0)
+    k = before
+    for ts, _o, hi, lo, _c, _v in candles:
+        raw['checked_until'] = ts
+        hit_sl = lo <= sl if long else hi >= sl
+        if hit_sl:      # 同一根同時碰到止損跟下一個止盈：保守算先止損，那根的止盈不算
+            exit_px, reason = sl, 'sl'
+        else:
+            while k < len(tps) and (hi >= tps[k] if long else lo <= tps[k]):
+                k += 1
+            raw['max_tp'] = k
+            if k < len(tps):
+                continue
+            exit_px, reason = tps[-1], 'tp'
+        raw['max_tp'] = k
+        R = (exit_px - entry) / abs(entry - sl) * (1 if long else -1)
+        qty = float(t.get('qty') or PAPER_RISK / abs(entry - sl))
+        fee = (entry + exit_px) * qty * taker / 100
+        gross = R * float(t.get('risk_amount') or PAPER_RISK)
+        raw['exit_reason'] = reason
+        return {'status': 'closed', 'exit': exit_px, 'close_time': _iso(ts + tf_ms), 'gross_pnl': gross,
+                'fee': fee, 'pnl': gross - fee, 'raw': raw}
+    if candles and (k != before or candles[-1][0] - since > 6 * 3600_000):
+        return {'raw': raw}      # 記住碰到第幾個止盈、檢查到哪
+    return None
+
+
 # ---------------------------------------------------------------- 結算
 def _check_trade(ex, t, taker):
     import exchange_client   # 掃描網站的共用模組（專案根目錄）
     raw = dict(t.get('raw') or {})
+    if raw.get('origin') == 'ict':
+        return _check_ict(ex, t, taker)
     sym, tf = raw.get('ccxt_symbol'), raw.get('tf') or '5m'
     entry, sl = float(t['entry']), float(t['sl'])
     tp = (t.get('tps') or [None])[0]
