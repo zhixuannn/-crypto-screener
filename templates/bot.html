@@ -276,6 +276,10 @@ function loadState() {
             return '<div class="k"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>';
         }).join('');
         drawCurve(j.curve || []);
+        var since = document.getElementById('statsSince');
+        if (!since) { since = document.createElement('div'); since.id = 'statsSince'; since.className = 'small'; since.style.marginTop = '4px';
+                      document.getElementById('kp').insertAdjacentElement('afterend', since); }
+        since.textContent = j.stats_since ? '已結單、勝率、累積盈虧從 ' + tm(j.stats_since) + ' 開始重新統計（只算 BTC ETH SOL BNB XRP NEAR 和 4 個美指）' : '';
         var rows = j.orders || [];
         document.getElementById('list').innerHTML = !rows.length ? '<div class="small">還沒有紀錄。有 3+1 訊號時會推播問你，按下單之後就會出現在這裡。</div>' :
             '<table><thead><tr><th>時間</th><th>幣</th><th>策略</th><th>方向</th><th>週期</th><th>進場</th><th>風險</th><th>倍數</th><th>狀態</th><th>成交價</th><th>數量</th><th>槓桿</th><th>盈虧</th><th>網站記的結果</th></tr></thead><tbody>' +
