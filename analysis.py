@@ -242,7 +242,7 @@ GROUP_LABELS = {
     'dir': {'long': '做多', 'short': '做空'},
     'sess': SESS_NAME,
     'weekday': dict(enumerate(WEEK)),
-    'strategy': {'xuan': '3+1', 'liq': '流動性'},
+    'strategy': {'xuan': '3+1', 'liq': '流動性', 'ict': '3+1 ICT'},
     'bias_d': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
     'bias_4h': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
     'bias_1h': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
@@ -325,7 +325,7 @@ def meta() -> dict:
 FILTER_DOC = """篩選條件（filters，全部可省略；陣列＝其中之一即可）：
 - result: ["win"(止盈), "loss"(止損)]
 - retest: ["retest"(3+1 回採進場：BOS 之後回到訂單塊才進場), "break"(突破當根：BOS 那根就進場)]（12/3 以後的 3+1 才有）
-- strategy: ["xuan"(3+1), "liq"(流動性)]　tf: ["5m","15m"]　dir: ["long","short"]　symbol: ["SOL","BTC",...]
+- strategy: ["xuan"(3+1), "liq"(流動性), "ict"(3+1 ICT)]　tf: ["5m","15m"]　dir: ["long","short"]　symbol: ["SOL","BTC",...]
 - date_from / date_to: "YYYY-MM-DD"（台灣時間，訊號 K 棒的日期）
 - sess: ["A"(8-12),"M"(12-16),"D"(16-20),"X"(20-24),"N"(0-8)]　weekday: [0=週一 … 6=週日]　hour: [0-23]
 - score_min / score_max: 3+1 分數（滿分 100）　score_bucket: ["70-100","50-69","30-49","0-29"]
