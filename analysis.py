@@ -141,6 +141,8 @@ def load_rows(max_age=60) -> list:
         conn.close()
     rows = []
     for r in raw:
+        if database.stats_excluded(r['symbol']):   # 已經拿掉的幣不算
+            continue
         try:
             rows.append(_derive(dict(r)))
         except Exception as e:
