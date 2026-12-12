@@ -898,6 +898,14 @@ def _row_r_multiple(r) -> float:
     return reward / risk
 
 
+# 統計不算的幣（跟掃描拿掉的幣同一份，app.py 開機時設定）：這些幣以前的單也不算進統計頁、績效分析
+STATS_EXCLUDE = set()
+
+
+def stats_excluded(symbol) -> bool:
+    return bool(symbol) and symbol.split('/')[0].upper() in STATS_EXCLUDE
+
+
 def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, timeframe: str = None):
     # 只取算統計需要的欄位 (不抓很長的 score_detail 文字，比較快)
     query = ("SELECT id, symbol, direction, entry_price, sl_price, tp_price, status, total_score, score_max, lights, "
@@ -926,6 +934,7 @@ def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, ti
         conn = get_connection()
         rows = conn.execute(query, params).fetchall()
         conn.close()
+    rows = [r for r in rows if not stats_excluded(r['symbol'])]
 
     if not rows:
         return {'total': 0, 'wins': 0, 'losses': 0, 'win_rate': 0.0, 'total_r': 0.0,
