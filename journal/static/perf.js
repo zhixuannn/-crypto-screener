@@ -4,10 +4,12 @@
 NAV.splice(NAV.findIndex(([k]) => k === 'analytics') + 1, 0, ['perf', '績效']);
 ICONS.perf = '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/><path d="M16 7h4v4"/>';
 
-state.pf = { mode: lsGet('pf_mode', 'real'), range: lsGet('pf_range', 'all'), from: '', to: '', tab: 'asset', group: lsGet('pf_group', 'setup') };
+state.pf = { porigin: lsGet('pf_porigin', 'all'), mode: lsGet('pf_mode', 'real'), range: lsGet('pf_range', 'all'), from: '', to: '', tab: 'asset', group: lsGet('pf_group', 'setup') };
 state.paper = null; state.paperRisk = 10; state.paperLoading = false;
 
 const PF_MODES = [['real', '真實下單'], ['all', '綜合模式'], ['paper', '紙上驗證']];
+const PF_ORIGINS = [['all', '全部紙上單'], ['ict', '3+1 ICT（TV 警報）'], ['old', '其他（網站掃描／流動性）']];
+const isIct = (t) => (t.raw || {}).origin === 'ict';
 const PF_RANGES = [['week', '本週'], ['month', '本月'], ['30', '近 30 天'], ['90', '近 90 天'], ['all', '全部'], ['custom', '自訂']];
 const PF_TABS = [['asset', '資產表現'], ['side', '多空比較'], ['wd', '星期別表現'], ['ses', '時段表現'], ['month', '月報酬熱力圖']];
 const fmtMoney = (n, d = 2) => !fin(n) ? '—' : (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -43,7 +45,7 @@ PAGES.perf = (page) => {
   const needPaper = st.mode !== 'real';
   if (needPaper && !state.paper) loadPaper();
   const real = live().filter((t) => t.source !== 'paper');
-  const paperAll = (state.paper || []).filter((t) => !t.deleted_at);
+  const paperAll = (state.paper || []).filter((t) => !t.deleted_at && (st.porigin === 'all' || isIct(t) === (st.porigin === 'ict')));
   const pool = st.mode === 'real' ? real : st.mode === 'paper' ? paperAll : real.concat(paperAll);
   const closedAll = byClose(pool.filter((t) => calc(t).closed && fin(calc(t).pnl)));
   const rng = pfRange(st);
@@ -61,9 +63,13 @@ PAGES.perf = (page) => {
     } }, icon('sync', 18), '立即結算紙上單')) : null));
 
   page.append(h('nav', { class: 'tabs pf-modes', 'aria-label': '資料模式' }, PF_MODES.map(([k, l]) => h('button', { type: 'button', 'aria-selected': String(st.mode === k), onclick: () => { st.mode = k; lsSet('pf_mode', k); render(); } }, l))));
+  if (st.mode !== 'real') page.append(h('div', { class: 'pf-range' }, h('span', { class: 'lbl' }, '紙上單來源'),
+    h('div', { class: 'seg boxed' }, PF_ORIGINS.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(st.porigin === k), onclick: () => { st.porigin = k; lsSet('pf_porigin', k); render(); } }, l)))));
   const modeNote = {
     real: '你在 BingX 的真實成交（自動同步）加上手動／匯入的交易。',
-    paper: `掃描網站和 TradingView 警報的 XUAN 3+1 訊號，假設每筆都有下單：每筆固定風險 ${fmt(state.paperRisk)}U，碰到止盈 +1R、停損 −1R（同一根 K 棒都碰到算停損），已扣手續費。`,
+    paper: st.porigin === 'ict'
+      ? `TradingView「3+1 ICT」警報，假設每筆都有下單：每筆固定風險 ${fmt(state.paperRisk)}U，一路抱到 TP3 或止損才結單（同一根 K 棒都碰到算止損），已扣手續費。下面另外列出「只抱到 TP1／TP2／TP3」各自的成績。`
+      : `掃描網站和 TradingView 警報的訊號，假設每筆都有下單：每筆固定風險 ${fmt(state.paperRisk)}U（同一根 K 棒都碰到算停損），已扣手續費。3+1 ICT 的單抱到 TP3 或止損，其他的碰到止盈 +1R、停損 −1R。`,
     all: '真實下單＋紙上驗證加在一起看。紙上單的盈虧是假設的，判斷時記得分開看。',
   }[st.mode];
 
@@ -87,6 +93,24 @@ PAGES.perf = (page) => {
       h('span', {}, st.mode === 'paper' && !paperAll.length ? '掃描網站或 TradingView 警報抓到 XUAN 3+1 訊號後，這裡會自動出現，碰到止盈或停損就結算。' : '換個時間區段看看。')));
     if (st.mode === 'paper' && openPaper) page.append(pfOpenList(paperAll.filter((t) => t.status === 'open')));
     return;
+  }
+
+  // ---- 3+1 ICT：三個止盈各自的成績（每筆記了「止損前碰到第幾個止盈」）
+  const ictClosed = inR.filter(isIct);
+  if (st.mode === 'paper' && ictClosed.length) {
+    const rows = [1, 2, 3].map((k) => {
+      let w = 0, R = 0;
+      for (const t of ictClosed) {
+        const raw = t.raw || {}; const hit = (raw.max_tp || 0) >= k || (raw.exit_reason === 'tp' && (t.tps || []).length <= k);
+        const rr = (raw.rrs || [1, 1.5, 2])[k - 1] ?? [1, 1.5, 2][k - 1];
+        if (hit) { w += 1; R += rr; } else R -= 1;
+      }
+      const rr0 = ((ictClosed[0].raw || {}).rrs || [1, 1.5, 2])[k - 1] ?? [1, 1.5, 2][k - 1];
+      return h('tr', {}, h('td', {}, `只抱到 TP${k}（${rr0}R）`), h('td', { class: 'n' }, String(ictClosed.length)),
+        h('td', { class: 'n' }, (w / ictClosed.length * 100).toFixed(1) + '%'), h('td', { class: 'n ' + (R >= 0 ? 'gain' : 'loss') }, (R >= 0 ? '+' : '') + R.toFixed(1) + 'R'));
+    });
+    page.append(h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('div', {}, h('h2', {}, '3+1 ICT 止盈比較 ', h('small', { class: 'pf-en' }, 'TP1 · TP2 · TP3')))),
+      h('div', { class: 'tbl-wrap' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, h('th', {}, '出場方式'), h('th', { class: 'n' }, '筆數'), h('th', { class: 'n' }, '勝率'), h('th', { class: 'n' }, '總 R（未扣手續費）'))), h('tbody', {}, rows)))));
   }
 
   // ---- 權益序列
