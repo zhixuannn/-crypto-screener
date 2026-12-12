@@ -37,6 +37,11 @@ LEV_MAX = 100             # 槓桿上限
 PRICE_DRIFT = 0.5         # 現價離入場價最多可以偏「止損距離 × 0.5」
 TFS = ('5m', '15m')
 HOURS = (8, 24)           # 台灣時間 8:00～24:00 才問
+# 只幫這幾個商品下單（網站顯示的名字）；要改可在 Render 設 BOT_SYMBOLS=BTC,ETH,...
+BOT_SYMBOLS = {t.strip().upper() for t in (os.environ.get('BOT_SYMBOLS') or
+               'BTC,ETH,SOL,BNB,XRP,NEAR,NASDAQ100,SP500,DOWJONES,RUSSELL2000').split(',') if t.strip()}
+# 統計（已結單、勝率、累積盈虧、曲線）從這個時間開始重新算：2026-12-12 22:30 台灣時間（改成只做上面 10 個商品那天）
+STATS_SINCE = int(os.environ.get('BOT_STATS_SINCE') or 1797085800000)
 TW = timezone(timedelta(hours=8))
 VST_HOST = 'open-api-vst'
 
@@ -266,6 +271,8 @@ STRAT_NAME = {'xuan': '3+1', 'liq': '流動性'}
 def on_signal(symbol, direction, entry, sl, tp, candle_time, timeframe, score=None, strategy='xuan'):
     """3+1／流動性新訊號進來時呼叫（在背景跑，不拖慢掃描）。"""
     if not configured() or timeframe not in TFS:
+        return
+    if __import__('stocks').display(symbol).upper() not in BOT_SYMBOLS:
         return
     now = int(time.time() * 1000)
     if not _in_hours(now) or not enabled():
@@ -603,7 +610,10 @@ def report():
         sig = _signal_row(o)
         o['sig_status'] = sig.get('status') if sig else None
         o.pop('order_id', None)
-    closed = sorted([o for o in rows if o['status'] == 'closed' and o['pnl'] is not None], key=lambda x: x['closed_at'])
+    # 統計只算「重新統計之後下的單」，而且只算現在有在做的商品
+    closed = sorted([o for o in rows if o['status'] == 'closed' and o['pnl'] is not None
+                     and (o.get('created_at') or 0) >= STATS_SINCE
+                     and __import__('stocks').display(o['symbol']).upper() in BOT_SYMBOLS], key=lambda x: x['closed_at'])
     cum, curve = 0.0, []
     for o in closed:
         cum += o['pnl']
@@ -616,7 +626,7 @@ def report():
                       'open': sum(1 for o in rows if o['status'] == 'placed'),
                       'working': sum(1 for o in rows if o['status'] == 'working'),
                       'slip': round(sum(slip) / len(slip), 3) if slip else None},
-            'curve': curve, 'orders': rows[:200]}
+            'curve': curve, 'orders': rows[:200], 'stats_since': STATS_SINCE}
 
 
 def order_view(tok):
