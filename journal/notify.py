@@ -122,7 +122,9 @@ def paper_closed(t, upd):
         entry, sl = float(t['entry']), float(t['sl'])
         R = (float(upd['exit']) - entry) / abs(entry - sl) * (1 if t['side'] == 'long' else -1)
         side = '做多' if t['side'] == 'long' else '做空'
-        origin = {'tv': 'TV 警報', 'liq': '流動性 · TV 警報'}.get((t.get('raw') or {}).get('origin'), '網站掃描')
+        origin = {'tv': 'TV 警報', 'liq': '流動性 · TV 警報', 'ict': '3+1 ICT'}.get((t.get('raw') or {}).get('origin'), '網站掃描')
+        if (t.get('raw') or {}).get('origin') == 'ict':
+            return      # 3+1 ICT 的結果看統計頁就好，Telegram 只發 TradingView 傳來的訊號
         send(f"紙上驗證{'✅ 止盈' if win else '❌ 停損'}\n{t['symbol']} {side}（{origin}）\n"
              f"結果：{R:+.2f}R，{float(upd.get('pnl') or 0):+.2f} U")
     except Exception:
