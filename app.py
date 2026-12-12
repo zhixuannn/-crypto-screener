@@ -55,9 +55,11 @@ STABLECOIN_SYMBOLS = {
     'USDP', 'FDUSD', 'PYUSD', 'USDE', 'FRAX', 'GUSD'
 }
 
-# 不掃的幣：3+1 和流動性兩邊勝率都差（2026-12-04 統計後拿掉）。要再加可在 Render 設 SCAN_EXCLUDE=AAA,BBB
-EXCLUDED_SYMBOLS = {'PAXG', 'TAO', 'BCH', 'AVAX', 'TRX', 'UNI'} | {
+# 不掃的幣：3+1 和流動性兩邊勝率都差（2026-12-04 統計後拿掉；2026-12-12 再拿掉 CC ONDO M XLM MNT PIEVERSE ALGO）。
+# 要再加可在 Render 設 SCAN_EXCLUDE=AAA,BBB
+EXCLUDED_SYMBOLS = {'PAXG', 'TAO', 'BCH', 'AVAX', 'TRX', 'UNI', 'CC', 'ONDO', 'M', 'XLM', 'MNT', 'PIEVERSE', 'ALGO'} | {
     t.strip().upper() for t in os.environ.get('SCAN_EXCLUDE', '').split(',') if t.strip()}
+database.STATS_EXCLUDE = EXCLUDED_SYMBOLS   # 拿掉的幣，統計頁、績效分析也不算
 # 一定要掃的幣（不在 CMC 名單裡也掃）。要再加可在 Render 設 SCAN_INCLUDE=AAA,BBB
 INCLUDED_SYMBOLS = ['XAUT'] + [t.strip().upper() for t in os.environ.get('SCAN_INCLUDE', '').split(',') if t.strip()]
 
