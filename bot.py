@@ -264,12 +264,12 @@ def _busy(ex, symbol, direction, skip_id=None):
     return any(o['id'] != skip_id for o in _list("symbol = ? AND direction = ? AND status IN ('working', 'placed')", (symbol, direction)))
 
 
-STRAT_NAME = {'xuan': '3+1', 'liq': '流動性'}
+STRAT_NAME = {'xuan': '3+1', 'liq': '流動性', 'ict': '3+1 ICT', 'lict': '獵豹'}
 
 
 # ---------------------------------------------------------------- 1. 新訊號 → 推播問你
 def on_signal(symbol, direction, entry, sl, tp, candle_time, timeframe, score=None, strategy='xuan'):
-    """3+1／流動性新訊號進來時呼叫（在背景跑，不拖慢掃描）。"""
+    """TradingView「3+1獵豹」的新訊號進來時呼叫（在背景跑，不拖慢）。strategy：ict＝3+1、lict＝獵豹。"""
     if not configured() or timeframe not in TFS:
         return
     if __import__('stocks').display(symbol).upper() not in BOT_SYMBOLS:
