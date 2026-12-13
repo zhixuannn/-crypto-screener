@@ -19,7 +19,7 @@ from .store import get_store, now_iso
 logger = logging.getLogger(__name__)
 
 PAPER_RISK = float(os.environ.get('PAPER_RISK_U', '10'))
-ORIGIN_NAME = {'site': '網站掃描', 'tv': 'TV 警報', 'liq': '流動性 TV 警報', 'ict': '3+1 ICT · TV 警報'}
+ORIGIN_NAME = {'site': '網站掃描', 'tv': 'TV 警報', 'liq': '流動性 TV 警報', 'ict': '3+1 ICT · TV 警報', 'lict': '流動性（新版）· TV 警報'}
 TF_MS = {'1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000, '4h': 14_400_000}
 
 _settle_lock = threading.Lock()
@@ -139,7 +139,7 @@ def record_liquidity(symbol, direction, entry, sl, tp1, candle_time, timeframe):
 
 
 # ---------------------------------------------------------------- 3+1 ICT（TradingView 警報，三個止盈都記）
-def record_ict(symbol, direction, entry, sl, tps, candle_time, timeframe):
+def record_ict(symbol, direction, entry, sl, tps, candle_time, timeframe, origin='ict'):
     """TradingView「3+1 ICT」警報呼叫這個；回傳新增的那筆（重複的回傳 None）。
     tps＝[TP1, TP2, TP3]：一路追蹤到「打到最後一個止盈」或「打到止損」才結單，中間碰到哪個止盈都記在 raw.max_tp。"""
     try:
@@ -152,7 +152,7 @@ def record_ict(symbol, direction, entry, sl, tps, candle_time, timeframe):
             return None
         risk = abs(entry - sl)
         jsym = _journal_symbol(symbol)
-        ext = f'paper:ict:{jsym}:{timeframe}:{direction}:{int(candle_time)}'
+        ext = f'paper:{origin}:{jsym}:{timeframe}:{direction}:{int(candle_time)}'
         with _write_lock:
             if store.find_by_external(ext):
                 return None
@@ -161,9 +161,9 @@ def record_ict(symbol, direction, entry, sl, tps, candle_time, timeframe):
             row = store.insert_trade({
                 'source': 'paper', 'external_id': ext, 'symbol': jsym, 'side': direction, 'status': 'open',
                 'open_time': _iso(open_ms), 'entry': entry, 'sl': sl, 'tps': tps,
-                'qty': PAPER_RISK / risk, 'risk_amount': PAPER_RISK, 'setup': '3+1 ICT · TV 警報',
-                'order_type': 'market', 'conditions': [f'3+1 ICT {side_word}', f'{timeframe} 訊號'],
-                'raw': {'ccxt_symbol': symbol, 'tf': timeframe, 'origin': 'ict', 'candle_time': int(candle_time),
+                'qty': PAPER_RISK / risk, 'risk_amount': PAPER_RISK, 'setup': ORIGIN_NAME.get(origin, origin),
+                'order_type': 'market', 'conditions': [f"{'流動性' if origin == 'lict' else '3+1 ICT'} {side_word}", f'{timeframe} 訊號'],
+                'raw': {'ccxt_symbol': symbol, 'tf': timeframe, 'origin': origin, 'candle_time': int(candle_time),
                         'max_tp': 0, 'rrs': [round(abs(x - entry) / risk, 2) for x in tps]},
             })
         logger.info(f'[紙上] 新增 3+1 ICT {jsym} {direction} {timeframe} @ {entry}')
@@ -216,7 +216,7 @@ def _check_ict(ex, t, taker):
 def _check_trade(ex, t, taker):
     import exchange_client   # 掃描網站的共用模組（專案根目錄）
     raw = dict(t.get('raw') or {})
-    if raw.get('origin') == 'ict':
+    if raw.get('origin') in ('ict', 'lict'):
         return _check_ict(ex, t, taker)
     sym, tf = raw.get('ccxt_symbol'), raw.get('tf') or '5m'
     entry, sl = float(t['entry']), float(t['sl'])
