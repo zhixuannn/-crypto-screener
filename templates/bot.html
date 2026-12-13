@@ -87,7 +87,7 @@
     </div>
     <div class="card"><h2>每一筆</h2><div class="tw" id="list"><div class="small">載入中…</div></div></div>
     <div class="small">
-        規則：3+1 和流動性的 5m、15m 訊號，台灣時間 8:00～24:00 才問。預設掛限價單在訊號入場價，網站那筆訊號結單前沒成交就自動撤單；
+        規則：TradingView「3+1獵豹」指標的 3+1 和獵豹 5m、15m 訊號（只做 10 個商品），台灣時間 8:00～24:00 才問。預設掛限價單在訊號入場價，網站那筆訊號結單前沒成交就自動撤單；
         每筆風險預設 <b id="riskTxt">10</b> 模擬金（確認頁可改 5／10／20），止盈 1R／1.5R／2R；全倉，槓桿開到該幣上限（最多 100 倍）。
         同一個幣同方向已經有倉位或掛單就不問。要收到「要下單嗎？」的推播，請在網站的「設定 → 手機通知」打開「下單確認」。
     </div>
@@ -141,10 +141,11 @@ function loadConfirm() {
         renderConfirm(); loadChart();
     }).catch(function() { box.innerHTML = '<div class="card"><div class="small">載入失敗，重新整理再試一次</div></div>'; });
 }
+function stratName(s) { return ({ liq: '流動性', ict: '3+1 ICT', lict: '獵豹' })[s] || '3+1'; }
 function renderConfirm() {
     var box = document.getElementById('confirmBox'), j = CF.j, o = j.order, L = o.direction === 'long';
     var pending = o.status === 'pending', pl = pending ? cfPlan() : null;
-    var strat = o.strategy === 'liq' ? '流動性' : '3+1';
+    var strat = stratName(o.strategy);
     var h = '<div class="card"><div class="bar"><b style="font-size:19px">' + esc(dispSym(o.symbol)) + '</b><span class="side ' + (L ? 'long' : 'short') + '">' + (L ? '▲ 做多' : '▼ 做空') + '</span>' +
             '<span class="small">' + strat + '・' + esc(o.timeframe) + '・' + tm(o.created_at) + (o.score != null ? '・<b style="color:var(--text)">' + o.score + ' 分</b>' : '') + '</span></div></div>';
     // 盤面
@@ -157,8 +158,8 @@ function renderConfirm() {
                  var pct = it.m ? Math.max(0, Math.min(100, it.s / it.m * 100)) : 0, col = it.n === '逆勢' ? 'neg' : it.n === '順勢' ? 'pos' : 'dim';
                  return '<div class="sci"><span>' + esc(it.l || it.k) + (it.n ? ' <span class="' + col + '">' + esc(it.n) + '</span>' : '') + '</span><span class="mono">' + it.s + '/' + it.m + '</span><div class="scb"><i style="width:' + pct.toFixed(0) + '%"></i></div></div>';
              }).join('') + '</div>' + (sc.warning ? '<div class="note warn">⚠ ' + esc(sc.warning) + '</div>' : '') + '</div>';
-    } else if (o.strategy === 'liq') {
-        h += '<div class="card"><b>分數</b><div class="small" style="margin-top:4px">流動性策略沒有分數。</div></div>';
+    } else if (o.strategy && o.strategy !== 'xuan') {
+        h += '<div class="card"><b>分數</b><div class="small" style="margin-top:4px">' + stratName(o.strategy) + ' 沒有分數。</div></div>';
     }
     // 選項
     if (pending) {
@@ -281,12 +282,12 @@ function loadState() {
                       document.getElementById('kp').insertAdjacentElement('afterend', since); }
         since.textContent = j.stats_since ? '已結單、勝率、累積盈虧從 ' + tm(j.stats_since) + ' 開始重新統計（只算 BTC ETH SOL BNB XRP NEAR 和 4 個美指）' : '';
         var rows = j.orders || [];
-        document.getElementById('list').innerHTML = !rows.length ? '<div class="small">還沒有紀錄。有 3+1 訊號時會推播問你，按下單之後就會出現在這裡。</div>' :
+        document.getElementById('list').innerHTML = !rows.length ? '<div class="small">還沒有紀錄。有 3+1／獵豹訊號時會推播問你，按下單之後就會出現在這裡。</div>' :
             '<table><thead><tr><th>時間</th><th>幣</th><th>策略</th><th>方向</th><th>週期</th><th>進場</th><th>風險</th><th>倍數</th><th>狀態</th><th>成交價</th><th>數量</th><th>槓桿</th><th>盈虧</th><th>網站記的結果</th></tr></thead><tbody>' +
             rows.map(function(o) {
                 var L = o.direction === 'long';
                 return '<tr><td>' + tm(o.created_at) + '</td><td>' + (o.status === 'pending' || o.status === 'working' ? '<a href="/bot/confirm/' + encodeURIComponent(o.tok) + '">' + esc(dispSym(o.symbol)) + '</a>' : esc(dispSym(o.symbol))) + '</td>' +
-                       '<td>' + (o.strategy === 'liq' ? '流動性' : '3+1') + '</td>' +
+                       '<td>' + stratName(o.strategy) + '</td>' +
                        '<td class="' + (L ? 'pos' : 'neg') + '">' + (L ? '做多' : '做空') + '</td><td>' + esc(o.timeframe) + '</td>' +
                        '<td>' + (o.entry_type === 'limit' ? '掛限價' : o.entry_type === 'market' ? '市價' : (o.status === 'placed' || o.status === 'closed' ? '市價' : '<span class="dim">—</span>')) + '</td>' +
                        '<td class="mono">' + (o.risk || (o.status === 'placed' || o.status === 'closed' ? 10 : '<span class="dim">—</span>')) + '</td>' +
