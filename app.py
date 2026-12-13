@@ -386,11 +386,7 @@ def process_signals(symbol: str, signals: list, timeframe: str, source: str = 's
         snapshot.capture_entry(signal_id, symbol, timeframe, signal.candle_time)
         counts['found'] += 1
         _push_new('xuan', symbol, signal, timeframe, score)
-        try:   # 自動下單（測試）：推播問要不要下單
-            bot.on_signal(symbol, signal.direction, signal.entry_price, signal.sl_price, signal.tp_price,
-                          signal.candle_time, timeframe, (score or {}).get('total') if isinstance(score, dict) else None)
-        except Exception as e:
-            logger.warning(f'[自動下單] 訊號處理失敗: {e}')
+        # 自動下單改成只用 TradingView「3+1獵豹」指標的訊號（handle_ict_alert），網站自己掃到的不送
         score_text = (str(score['total']) + '/' + str(score['max'])) if score else '無'
         logger.info(f'[{tf_label(timeframe)}] 新訊號({source}): {symbol} {signal.direction} @ {signal.entry_price} 分數={score_text}')
         if timeframe not in NOTIFY_TIMEFRAMES:
@@ -401,7 +397,7 @@ def process_signals(symbol: str, signals: list, timeframe: str, source: str = 's
                                  signal.candle_time, timeframe, origin=('tv' if source == 'tv' else 'site'), score=score)
         except Exception as e:
             logger.warning(f'[紙上] 記錄失敗: {e}')
-        # Telegram 只發 TradingView 傳來的訊號：網站自己掃到的 3+1 只送自動下單（上面 bot.on_signal），不發 Telegram
+        # Telegram 只發 TradingView 傳來的訊號：網站自己掃到的 3+1 不發 Telegram，也不送自動下單
     return counts
 
 
@@ -438,11 +434,6 @@ def process_liq_signals(symbol: str, signals: list, timeframe: str) -> dict:
         snapshot.capture_entry(signal_id, symbol, timeframe, signal.candle_time)
         counts['found'] += 1
         _push_new('liq', symbol, signal, timeframe)
-        try:   # 自動下單（測試）：流動性也推播問要不要下單
-            bot.on_signal(symbol, signal.direction, signal.entry_price, signal.sl_price, signal.tp_price,
-                          signal.candle_time, timeframe, None, strategy='liq')
-        except Exception as e:
-            logger.warning(f'[自動下單] 流動性訊號處理失敗: {e}')
         logger.info(f'[{tf_label(timeframe, "liq")}] 新訊號: {symbol} {signal.direction} @ {signal.entry_price} SL {signal.sl_price}')
         # 網站自己掃到的流動性訊號不發 Telegram（Telegram 只發 TradingView 傳來的訊號）
     return counts
@@ -836,6 +827,10 @@ def handle_ict_alert(symbol, timeframe, direction, entry, sl, tps, candle_time, 
             _paper.record_ict(symbol, direction, entry, sl, tps, candle_time, timeframe, origin=strat)
         except Exception as e:
             logger.warning(f'[3+1 ICT 警報] {name} 紙上單紀錄失敗: {e}')
+        try:   # 自動下單：TV「3+1獵豹」的 3+1 和獵豹訊號，推播問要不要下單（止盈用 TP1）
+            bot.on_signal(symbol, direction, entry, sl, tps[0], candle_time, timeframe, None, strategy=strat)
+        except Exception as e:
+            logger.warning(f'[自動下單] TV 訊號處理失敗: {e}')
         side = '🟢 做多' if direction == 'long' else '🔴 做空'
         risk_pct = abs(entry - sl) / entry * 100
         fmt = lambda v: f'{v:,.6g}'
