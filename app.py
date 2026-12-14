@@ -813,9 +813,14 @@ def handle_ict_alert(symbol, timeframe, direction, entry, sl, tps, candle_time, 
             return
         if database.signal_already_recorded(symbol, direction, candle_time, strategy=strat, timeframe=timeframe):
             return
+        score = None
+        try:   # 技術分數（XUAN 100 分：偏見、結構、4H 流動性、時段），只看技術、不含數據
+            score = xuan_scoring.evaluate_xuan(symbol, direction, candle_time, timeframe)
+        except Exception as e:
+            logger.warning(f'[3+1 ICT 警報] {name} 技術評分失敗: {e}')
         with _signal_lock:
             signal_id = database.record_signal(symbol, direction, entry, sl, tps[0], candle_time, int(time.time() * 1000),
-                                               strategy=strat, timeframe=timeframe, source='tv')
+                                               strategy=strat, timeframe=timeframe, score=score, source='tv')
         if not signal_id:
             return
         try:
