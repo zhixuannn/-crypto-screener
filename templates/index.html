@@ -1292,7 +1292,8 @@
         // ---------- 分數含數據（測試）----------
         var scoreMode = 'orig';
         try { scoreMode = localStorage.getItem('xuanScoreMode') === 'mix' ? 'mix' : 'orig'; } catch (e) {}
-        function useMix(s) { return scoreMode === 'mix' && s && s.mix && s.strategy !== 'liq'; }
+        function isTvStrat(s) { return s && (s.strategy === 'ict' || s.strategy === 'lict'); }   // TV 訊號只看技術分數，不看數據
+        function useMix(s) { return scoreMode === 'mix' && s && s.mix && s.strategy !== 'liq' && !isTvStrat(s); }
         function mixChipsHtml(m) {
             var sg = function(p) { return (p > 0 ? '+' : '') + p; };
             var html = '<div class="chip-row"><span class="chip dsep">3+1</span>';
@@ -1366,7 +1367,7 @@
         }
         function dsBriefHtml(s) {
             var b = s.data_brief;
-            if (!b) return '';
+            if (!b || isTvStrat(s)) return '';
             var rel = dsRel(b.b, s.direction, b.na);
             var lines = (b.s || []).map(function(x) { return escapeHtml(x); }).join('<br>');
             return '<div class="ds-box ' + rel + '"><div class="ds-h">' + escapeHtml(dsHead(rel, b)) + (b.sc ? '　<small>現貨確認</small>' : '') + '</div>' + lines +
@@ -1374,7 +1375,7 @@
         }
         function dsChipHtml(s) {
             var b = s.data_brief;
-            if (!b) return '';
+            if (!b || isTvStrat(s)) return '';
             var rel = dsRel(b.b, s.direction, b.na);
             var word = { sup: '數據 ✓', opp: '數據 ✗', none: '數據 —', na: '數據 ?' }[rel] + (b.st === 'strong' && (rel === 'sup' || rel === 'opp') ? '強' : '');
             return '<button type="button" class="ds-chip ' + rel + '" data-ds="' + s.id + '" title="' + escapeHtml(dsHead(rel, b)) + '">' + word + '</button>';
