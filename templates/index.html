@@ -615,6 +615,8 @@
                         <button class="strat-btn" data-strat="liq">流動性</button>
                         <button class="strat-btn" data-strat="ict">3+1 ICT</button>
                         <button class="strat-btn" data-strat="lict">流動性 TV</button>
+                        <button class="strat-btn" data-strat="w31">3+1（全）</button>
+                        <button class="strat-btn" data-strat="wlp">獵豹（全）</button>
                     </span>
                     <span class="tf-bar list-tf" id="listTfBar">
                         <button class="tf-btn active" data-tf="5m">5m</button>
@@ -673,6 +675,8 @@
                 <button class="strat-btn" data-strat="liq">流動性</button>
                 <button class="strat-btn" data-strat="ict">3+1 ICT</button>
                 <button class="strat-btn" data-strat="lict">流動性 TV</button>
+                <button class="strat-btn" data-strat="w31">3+1（全）</button>
+                <button class="strat-btn" data-strat="wlp">獵豹（全）</button>
             </div>
             <div class="tf-bar" id="tfBar">
                 <span>週期</span>
@@ -1301,7 +1305,7 @@
         // ---------- 分數含數據（測試）----------
         var scoreMode = 'orig';
         try { scoreMode = localStorage.getItem('xuanScoreMode') === 'mix' ? 'mix' : 'orig'; } catch (e) {}
-        function isTvStrat(s) { return s && (s.strategy === 'ict' || s.strategy === 'lict'); }   // TV 訊號只看技術分數，不看數據
+        function isTvStrat(s) { return s && (s.strategy === 'ict' || s.strategy === 'lict' || s.strategy === 'w31' || s.strategy === 'wlp'); }   // TV 訊號只看技術分數，不看數據
         function useMix(s) { return scoreMode === 'mix' && s && s.mix && s.strategy !== 'liq' && !isTvStrat(s); }
         function mixChipsHtml(m) {
             var sg = function(p) { return (p > 0 ? '+' : '') + p; };
@@ -1714,15 +1718,14 @@
             renderSignalGroup('xuan_closedSignalsBox', 'xuan_closedCount', filterList(closedList || [], q), closedEmptyText(), true);
         }
 
-        // ---------- 已結單：選日期（照結單時間，台灣時間 00:00 換日）----------
+        // ---------- 已結單：選日期（照結單時間，台灣早上 08:00 換日＝UTC 00:00）----------
         var closedRange = 'today', closedDate = '', closedList = null, closedReq = 0;
         function closedBounds() {
-            var d = new Date(); d.setHours(0, 0, 0, 0);
-            var t0 = d.getTime(), day = 86400000;
+            var day = 86400000, now = Date.now(), t0 = now - now % day;
             if (closedRange === 'today') return [t0, null];
             if (closedRange === 'yesterday') return [t0 - day, t0];
             if (closedRange === '7d') return [t0 - 6 * day, null];
-            if (closedRange === 'date' && closedDate) { var x = new Date(closedDate + 'T00:00:00').getTime(); return [x, x + day]; }
+            if (closedRange === 'date' && closedDate) { var x = Date.parse(closedDate + 'T00:00:00Z'); return [x, x + day]; }
             return [null, null];
         }
         function closedEmptyText() {
@@ -2226,7 +2229,7 @@
             if (!box) return;
             var e = (o && o.extra) || {}, base = o && o.win_rate, pts = [];
             var scope = ({ today: '今天', '7d': '近 7 天', '30d': '近 30 天', all: '全部', custom: '自訂範圍' }[currentRange] || '') + '・' +
-                        (currentStrat === 'liq' ? '流動性' : currentStrat === 'ict' ? '3+1 ICT' : currentStrat === 'lict' ? '流動性 TV' : '3+1') + '・' + (currentTf === 'all' ? '5m＋15m' : currentTf);
+                        (currentStrat === 'liq' ? '流動性' : currentStrat === 'ict' ? '3+1 ICT' : currentStrat === 'lict' ? '流動性 TV' : currentStrat === 'w31' ? '3+1（全）' : currentStrat === 'wlp' ? '獵豹（全）' : '3+1') + '・' + (currentTf === 'all' ? '5m＋15m' : currentTf);
             if (!o || !o.total) { box.innerHTML = '<h3>重點摘要</h3><div class="sub">' + scope + '</div>' + stPt('📭', '這個範圍還沒有已結束的單', null, true); return; }
             // 時段
             var ss = (e.session || []).filter(function(g) { return g.n >= ST_MIN_N && g.win_rate != null; });
@@ -2293,7 +2296,7 @@
         var anState = { f: {}, group: '', meta: null, hist: [], timer: null, inited: false, last: null };
         var AN_DEFS = [
             { sec: '基本' },
-            { k: 'strategy', l: '策略', o: [['xuan', '3+1'], ['liq', '流動性'], ['ict', '3+1 ICT'], ['lict', '流動性 TV']] },
+            { k: 'strategy', l: '策略', o: [['xuan', '3+1'], ['liq', '流動性'], ['ict', '3+1 ICT'], ['lict', '流動性 TV'], ['w31', '3+1（全）'], ['wlp', '獵豹（全）']] },
             { k: 'tf', l: '週期', o: [['5m', '5m'], ['15m', '15m']] },
             { k: 'dir', l: '方向', o: [['long', '做多'], ['short', '做空']] },
             { k: 'result', l: '結果', o: [['loss', '❌ 只看虧損（止損）'], ['win', '✅ 只看獲利（止盈）']] },
@@ -2458,9 +2461,9 @@
             });
             document.getElementById('anFSum').textContent = '時間：' + anScope().label + '｜' + (parts.length ? parts.join('｜') : '全部');
         }
-        // 統計頁上面的時間範圍（今天／近7天／近30天／全部／自訂）→ 績效分析也跟著只算這段（台灣日期）
+        // 統計頁上面的時間範圍（今天／近7天／近30天／全部／自訂）→ 績效分析也跟著只算這段（交易日：台灣 08:00～隔天 08:00）
         function anScope() {
-            var day = function(ms) { return new Date(ms + 8 * 3600e3).toISOString().slice(0, 10); }, now = Date.now();
+            var day = function(ms) { return new Date(ms).toISOString().slice(0, 10); }, now = Date.now();
             if (currentRange === 'today') return { date_from: day(now), date_to: day(now), label: '今天' };
             if (currentRange === '7d') return { date_from: day(now - 7 * 86400e3), label: '近 7 天' };
             if (currentRange === '30d') return { date_from: day(now - 30 * 86400e3), label: '近 30 天' };
@@ -2513,7 +2516,7 @@
             h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>含數據</th><th>燈</th><th>數據</th><th>警示</th><th>結果</th><th>盤面</th></tr></thead><tbody>' +
                 tr.map(function(t) {
                     var dataW = t.data_rel ? ({ support: '支持', oppose: '反向', none: '無', na: '?' }[t.data_rel] + (t.data_strength === 'strong' ? '強' : '')) : '—';
-                    return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : t.strategy === 'ict' ? ' <small>ICT</small>' : t.strategy === 'lict' ? ' <small>流TV</small>' : '') + '</td>' +
+                    return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : t.strategy === 'ict' ? ' <small>ICT</small>' : t.strategy === 'lict' ? ' <small>流TV</small>' : t.strategy === 'w31' ? ' <small>3+1全</small>' : t.strategy === 'wlp' ? ' <small>豹全</small>' : '') + '</td>' +
                            '<td>' + (t.dir === 'long' ? '<span class="pos-text">▲ 多</span>' : '<span class="neg-text">▼ 空</span>') + '</td><td>' + t.tf + '</td><td class="mono">' + (t.score != null ? t.score : '—') + '</td><td class="mono">' + (t.score_mix != null ? t.score_mix : '—') + '</td>' +
                            '<td class="mono">' + (t.lights != null ? t.lights : '—') + '</td><td>' + dataW + '</td><td class="an-w">' + ((t.warns && t.warns.length) ? '⚠ ' + t.warns.map(function(w) { return AN_WARN_S[w] || w; }).join('・') : '—') + '</td><td>' + (t.win ? '<span class="res-chip w">' + anSign(t.r) + 'R</span>' : '<span class="res-chip l">' + anSign(t.r) + 'R</span>') + '' + '</td>' +
                            '<td><button class="snap-btn" type="button" data-ansnap="' + t.id + '">盤面</button></td></tr>';
@@ -3232,7 +3235,7 @@
                 for (var k = 0; k < stratButtons.length; k++) {
                     stratButtons[k].classList.toggle('active', stratButtons[k].getAttribute('data-strat') === currentStrat);
                 }
-                document.getElementById('sigTitle').textContent = currentStrat === 'liq' ? '流動性訊號' : currentStrat === 'ict' ? '3+1 ICT 訊號（TradingView）' : currentStrat === 'lict' ? '流動性訊號（TradingView 新版）' : 'XUAN 3+1 訊號';
+                document.getElementById('sigTitle').textContent = currentStrat === 'liq' ? '流動性訊號' : currentStrat === 'ict' ? '3+1 ICT 訊號（TradingView）' : currentStrat === 'lict' ? '流動性訊號（TradingView 新版）' : currentStrat === 'w31' ? '3+1 訊號（全部幣，網站跑 3+1獵豹，只統計）' : currentStrat === 'wlp' ? '獵豹訊號（全部幣，網站跑 3+1獵豹，只統計）' : 'XUAN 3+1 訊號';
                 fetchAndRender();
             });
         }
