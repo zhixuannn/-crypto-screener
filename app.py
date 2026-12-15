@@ -928,6 +928,19 @@ def api_data():
     return jsonify(build_dashboard_data(start_ms, end_ms, tf, strat))
 
 
+@app.route('/api/closed')
+def api_closed():
+    """首頁「已結單」：照選的日期（結單時間）抓，start／end 是毫秒，沒給就是全部（最多 500 筆）。"""
+    strat = request.args.get('strat') if request.args.get('strat') in ('liq', 'ict', 'lict') else 'xuan'
+    def _ms(k):
+        try:
+            return int(request.args.get(k)) if request.args.get(k) not in (None, '') else None
+        except ValueError:
+            return None
+    rows = database.get_closed_signals(strat, _ms('start'), _ms('end'), limit=500)
+    return jsonify({'strategy': strat, 'signals': _prepare_signals(rows, int(time.time() * 1000))})
+
+
 @app.route('/api/signal/<int:signal_id>/snapshot')
 def api_signal_snapshot(signal_id):
     """盤面紀錄：訊號前 60 根 K 棒、出場前的 K 棒、當下數據。"""
