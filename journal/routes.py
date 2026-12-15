@@ -438,6 +438,19 @@ def api_notify_test():
     return jsonify({'ok': ok}) if ok else _err('Telegram 沒有收到，請檢查機器人設定', 502)
 
 
+@bp.route('/api/notify/test-share', methods=['POST'])
+@login_required
+def api_notify_test_share():
+    """測試 TELEGRAM_SHARE_CHAT_IDS（朋友／群組）收不收得到。"""
+    import notifier
+    if not notifier.BOT_TOKEN:
+        return _err('伺服器還沒設定 TELEGRAM_BOT_TOKEN')
+    if not notifier.SHARE_CHAT_IDS:
+        return _err('伺服器還沒設定 TELEGRAM_SHARE_CHAT_IDS（或設定完網站還沒重啟）')
+    res = notifier.test_share('🔔 測試：這是分享訊號的測試訊息，看到就代表群組設定成功 👍')
+    return jsonify({'ok': all(r['ok'] for r in res), 'targets': res})
+
+
 @bp.route('/api/backup-email', methods=['POST'])
 @login_required
 def api_backup_email():
