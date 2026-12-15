@@ -20,6 +20,7 @@ import strategy
 import lookup
 import scoring
 import xuan_scoring
+import liepao_scan
 import binance_data
 import snapshot
 import liquidity
@@ -161,6 +162,14 @@ def _scan_one_symbol_stateful_impl(symbol: str, tf: str = None, force: bool = Fa
             key, strategy.state_to_json(state), last_candle_time, int(time.time() * 1000)
         )
         liq_signals = _advance_liquidity(exchange, symbol, tf, new_candles, bootstrap=is_new)
+        if tf == liepao_scan.TF:   # 網站自己跑 3+1獵豹（只統計，不發通知）
+            try:
+                lp = liepao_scan.advance(symbol, new_candles, lambda: new_candles if is_new else exchange_client.fetch_closed_candles(
+                    exchange, symbol, timeframe=tf, limit=BOOTSTRAP_CANDLE_LIMIT))
+                if lp:
+                    process_lp_signals(symbol, lp)
+            except Exception as e:
+                logger.warning(f'[3+1獵豹 網站] {symbol} 失敗: {e}')
         return symbol, result_signals, liq_signals
     except Exception as e:
         logger.warning(f'[XUAN] 掃描 {symbol} {tf} 失敗: {e}')
@@ -256,7 +265,7 @@ def _push_new(strategy, symbol, signal, timeframe, score=None):
 
 
 def tf_label(tf, strategy: str = 'xuan') -> str:
-    name = {'liq': '流動性', 'ict': '3+1 ICT', 'lict': '流動性 TV'}.get(strategy, 'XUAN 3+1')
+    name = {'liq': '流動性', 'ict': '3+1 ICT', 'lict': '流動性 TV', 'w31': '3+1（全）', 'wlp': '獵豹（全）'}.get(strategy, 'XUAN 3+1')
     return f'{name} · {tf or TIMEFRAME}'
 
 
@@ -326,7 +335,7 @@ def check_open_signal(row: dict):
 
 
 def check_open_signals():
-    open_signals = [r for r in database.get_open_signals() if (r.get('strategy') or 'xuan') in ('xuan', 'liq', 'ict', 'lict')]
+    open_signals = [r for r in database.get_open_signals() if (r.get('strategy') or 'xuan') in ('xuan', 'liq', 'ict', 'lict', 'w31', 'wlp')]
     if not open_signals:
         return
     logger.info(f'檢查 {len(open_signals)} 筆未平倉訊號...')
@@ -439,6 +448,35 @@ def process_liq_signals(symbol: str, signals: list, timeframe: str) -> dict:
     return counts
 
 
+def process_lp_signals(symbol: str, signals: list) -> int:
+    """
+    網站自己跑的 3+1獵豹：記成紙上單（3+1→'w31'、獵豹→'wlp'），打技術分數，只統計勝率。
+    不發 Telegram、不送自動下單、不推播（手機推播的策略清單裡沒有這兩個）。
+    """
+    found = 0
+    tf = liepao_scan.TF
+    for s in signals:
+        if database.signal_already_recorded(symbol, s.direction, s.candle_time, strategy=s.strat, timeframe=tf):
+            continue
+        score = None
+        try:
+            score = xuan_scoring.evaluate_xuan(symbol, s.direction, s.candle_time, tf)
+        except Exception as e:
+            logger.warning(f'[3+1獵豹 網站] {symbol} 技術評分失敗: {e}')
+        with _signal_lock:
+            signal_id = database.record_signal(symbol, s.direction, s.entry_price, s.sl_price, s.tp_price, s.candle_time,
+                                               int(time.time() * 1000), strategy=s.strat, timeframe=tf, score=score, source='site')
+        if not signal_id:
+            continue
+        found += 1
+        try:
+            snapshot.capture_entry(signal_id, symbol, tf, s.candle_time)
+        except Exception as e:
+            logger.warning(f'[3+1獵豹 網站] {symbol} 盤面紀錄失敗: {e}')
+        logger.info(f'[{tf_label(tf, s.strat)}] 新訊號: {symbol} {s.direction} @ {s.entry_price} SL {s.sl_price}')
+    return found
+
+
 # ==================== 主掃描流程 ====================
 
 def scan_market():
@@ -486,14 +524,17 @@ def scan_market():
 
 # ==================== 資料整理 (給前端用) ====================
 
+DAY_MS = 24 * 3600 * 1000
+
+
 def resolve_time_range(args):
     range_param = args.get('range', 'today')
     now = datetime.datetime.now(tz=TW_TZ)
     now_ms = int(now.timestamp() * 1000)
 
+    # 一天＝台灣早上 08:00 到隔天 08:00（剛好是 UTC 的一天）
     if range_param == 'today':
-        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        return int(start.timestamp() * 1000), now_ms
+        return now_ms - now_ms % DAY_MS, now_ms
     if range_param == '7d':
         return now_ms - 7 * 24 * 3600 * 1000, now_ms
     if range_param == '30d':
@@ -503,13 +544,11 @@ def resolve_time_range(args):
         end_str = args.get('end')
         start_ms = end_ms = None
         if start_str:
-            start_dt = datetime.datetime.strptime(start_str, '%Y-%m-%d').replace(tzinfo=TW_TZ)
+            start_dt = datetime.datetime.strptime(start_str, '%Y-%m-%d').replace(tzinfo=datetime.timezone.utc)
             start_ms = int(start_dt.timestamp() * 1000)
         if end_str:
-            end_dt = datetime.datetime.strptime(end_str, '%Y-%m-%d').replace(
-                hour=23, minute=59, second=59, microsecond=999000, tzinfo=TW_TZ
-            )
-            end_ms = int(end_dt.timestamp() * 1000)
+            end_dt = datetime.datetime.strptime(end_str, '%Y-%m-%d').replace(tzinfo=datetime.timezone.utc)
+            end_ms = int(end_dt.timestamp() * 1000) + DAY_MS - 1
         return start_ms, end_ms
     return None, None
 
@@ -924,14 +963,14 @@ def api_data():
     start_ms, end_ms = resolve_time_range(request.args)
     tf = request.args.get('tf')
     tf = tf if tf in SCAN_TIMEFRAMES else None
-    strat = request.args.get('strat') if request.args.get('strat') in ('liq', 'ict', 'lict') else 'xuan'
+    strat = request.args.get('strat') if request.args.get('strat') in ('liq', 'ict', 'lict', 'w31', 'wlp') else 'xuan'
     return jsonify(build_dashboard_data(start_ms, end_ms, tf, strat))
 
 
 @app.route('/api/closed')
 def api_closed():
     """首頁「已結單」：照選的日期（結單時間）抓，start／end 是毫秒，沒給就是全部（最多 500 筆）。"""
-    strat = request.args.get('strat') if request.args.get('strat') in ('liq', 'ict', 'lict') else 'xuan'
+    strat = request.args.get('strat') if request.args.get('strat') in ('liq', 'ict', 'lict', 'w31', 'wlp') else 'xuan'
     def _ms(k):
         try:
             return int(request.args.get(k)) if request.args.get(k) not in (None, '') else None
@@ -989,7 +1028,7 @@ def api_coin_trades():
     start_ms, end_ms = resolve_time_range(request.args)
     tf = request.args.get('tf')
     tf = tf if tf in SCAN_TIMEFRAMES else None
-    strat = request.args.get('strat') if request.args.get('strat') in ('liq', 'ict', 'lict') else 'xuan'
+    strat = request.args.get('strat') if request.args.get('strat') in ('liq', 'ict', 'lict', 'w31', 'wlp') else 'xuan'
     raw = stocks.raw_base(base) or base      # 美股：SP500 → NCSISP5002USD
     return jsonify({'ok': True, 'base': base, 'trades': database.get_symbol_trades(raw, strat, tf, start_ms, end_ms)})
 
