@@ -303,6 +303,26 @@ def _list_cols(conn) -> str:
     return ', '.join(cols) + ', (snapshot IS NOT NULL) AS has_snapshot'
 
 
+def get_closed_signals(strategy: str, start_ms: int = None, end_ms: int = None, limit: int = 500) -> list:
+    """已結單（照結單時間 closed_at 篩日期）：首頁「已結單」選日期用。"""
+    with _lock:
+        conn = get_connection()
+        cols = _list_cols(conn)
+        q = f"SELECT {cols} FROM signals WHERE strategy = ? AND status NOT IN ('open', 'invalid')"
+        args = [strategy]
+        if start_ms is not None:
+            q += " AND COALESCE(closed_at, detected_at) >= ?"
+            args.append(int(start_ms))
+        if end_ms is not None:
+            q += " AND COALESCE(closed_at, detected_at) < ?"
+            args.append(int(end_ms))
+        q += " ORDER BY COALESCE(closed_at, detected_at) DESC LIMIT ?"
+        args.append(int(limit))
+        rows = conn.execute(q, args).fetchall()
+        conn.close()
+    return [dict(r) for r in rows]
+
+
 def get_recent_signals(limit: int = 100, strategy: str = None) -> list:
     with _lock:
         conn = get_connection()
