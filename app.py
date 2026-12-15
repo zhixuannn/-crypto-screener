@@ -800,7 +800,7 @@ def handle_liq_alert(symbol, timeframe, direction, entry, sl, tp1, candle_time):
         if added and stocks.display(symbol).upper() in bot.BOT_SYMBOLS:   # Telegram 只發那 10 個商品
             msg = notifier.format_signal_message(symbol, direction, entry, sl, tp1, timeframe,
                                                  strategy_label='流動性策略', source='tv')
-            notifier.send_telegram_message(msg)
+            notifier.send_telegram_message(msg, share=True)
     except Exception as e:
         logger.warning(f'[流動性警報] 處理 {symbol} 失敗: {e}')
 
@@ -881,7 +881,7 @@ def handle_ict_alert(symbol, timeframe, direction, entry, sl, tps, candle_time, 
         title = '流動性' if strat == 'lict' else '3+1 ICT'
         lines = [f'{title} {side}｜{name} {timeframe}', f'進場：{fmt(entry)}', f'止損：{fmt(sl)}（{risk_pct:.2f}%）']
         lines += [f'TP{i + 1}：{fmt(tp)}' for i, tp in enumerate(tps)]
-        notifier.send_telegram_message('\n'.join(lines))
+        notifier.send_telegram_message('\n'.join(lines), share=True)
     except Exception as e:
         logger.warning(f'[3+1 ICT 警報] 處理 {symbol} 失敗: {e}')
 
