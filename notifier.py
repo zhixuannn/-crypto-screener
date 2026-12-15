@@ -44,6 +44,21 @@ def send_telegram_message(text: str, share: bool = False) -> bool:
     return ok
 
 
+def test_share(text: str) -> list:
+    """測試用：發一則訊息給分享名單，回傳每個對象的結果（ID 只露前後幾碼）。"""
+    out = []
+    for cid in SHARE_CHAT_IDS:
+        masked = cid[:3] + '…' + cid[-3:] if len(cid) > 6 else cid
+        try:
+            r = requests.post(f'https://api.telegram.org/bot{BOT_TOKEN}/sendMessage',
+                              data={'chat_id': cid, 'text': text}, timeout=10)
+            j = r.json() if r.headers.get('content-type', '').startswith('application/json') else {}
+            out.append({'id': masked, 'ok': r.status_code == 200, 'error': None if r.status_code == 200 else j.get('description', str(r.status_code))})
+        except Exception as e:
+            out.append({'id': masked, 'ok': False, 'error': str(e)[:120]})
+    return out
+
+
 def format_signal_message(symbol: str, direction: str, entry_price: float, sl_price: float, tp_price: float,
                            timeframe: str, strategy_label: str = 'XUAN 3+1', score: dict = None, source: str = None) -> str:
     direction_text = '📈 做多 (Long)' if direction == 'long' else '📉 做空 (Short)'
