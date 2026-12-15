@@ -79,11 +79,12 @@
         .range-bar, .tf-bar { display: inline-flex; align-items: center; gap: 2px; flex-wrap: wrap; padding: 4px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); font-size: 12px; color: var(--text-dim); }
         .tf-bar { margin: 0 8px 18px 0; }
         .tf-bar > span { padding: 0 8px 0 6px; }
-        .range-btn, .tf-btn, .strat-btn { background: transparent; color: var(--text-dim); border: none; border-radius: 9px; height: 34px; padding: 0 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
-        .range-btn:hover, .tf-btn:hover, .strat-btn:hover { color: var(--text); }
-        .range-btn.active, .tf-btn.active, .strat-btn.active { background: var(--accent); color: var(--on-accent); }
+        .range-btn, .tf-btn, .strat-btn, .cr-btn { background: transparent; color: var(--text-dim); border: none; border-radius: 9px; height: 34px; padding: 0 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .range-btn:hover, .tf-btn:hover, .strat-btn:hover, .cr-btn:hover { color: var(--text); }
+        .range-btn.active, .tf-btn.active, .strat-btn.active, .cr-btn.active { background: var(--accent); color: var(--on-accent); }
         .range-bar input[type="date"] { background: var(--cell); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; font-size: 12px; display: none; color-scheme: var(--scheme, dark); }
         .range-bar.custom-mode input[type="date"] { display: inline-block; }
+        .range-bar.closed-bar input[type="date"] { display: inline-block; }
         .sh-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         .tf-bar.list-tf { margin: 0; font-weight: 400; }
 
@@ -631,7 +632,15 @@
                 <div class="section-head" style="margin-top: 18px;"><span class="sh-left">未結單</span><span class="count" id="xuan_openCount">0 筆</span></div>
                 <div id="xuan_openSignalsBox"><div class="panel"><div class="empty">載入中...</div></div></div>
 
-                <div class="section-head"><span class="sh-left">已結單</span><span class="count" id="xuan_closedCount">0 筆</span></div>
+                <div class="section-head"><span class="sh-left">已結單<span class="count" id="xuan_closedCount">0 筆</span></span>
+                    <div class="range-bar closed-bar" id="closedBar">
+                        <button class="cr-btn active" data-cr="today">今天</button>
+                        <button class="cr-btn" data-cr="yesterday">昨天</button>
+                        <button class="cr-btn" data-cr="7d">近7天</button>
+                        <button class="cr-btn" data-cr="all">全部</button>
+                        <input type="date" id="closedDate" title="選日期：只看那一天結單的">
+                    </div>
+                </div>
                 <div id="xuan_closedSignalsBox"><div class="panel"><div class="empty">載入中...</div></div></div>
             </div>
 
@@ -1702,8 +1711,50 @@
             var q = document.getElementById('symbolFilter').value.trim().toUpperCase();
 
             renderSignalGroup('xuan_openSignalsBox', 'xuan_openCount', filterList(lastData.xuan_open_signals, q), '目前沒有追蹤中的訊號', false);
-            renderSignalGroup('xuan_closedSignalsBox', 'xuan_closedCount', filterList(lastData.xuan_closed_signals, q), '還沒有已結束的訊號', true);
+            renderSignalGroup('xuan_closedSignalsBox', 'xuan_closedCount', filterList(closedList || [], q), closedEmptyText(), true);
         }
+
+        // ---------- 已結單：選日期（照結單時間，台灣時間 00:00 換日）----------
+        var closedRange = 'today', closedDate = '', closedList = null, closedReq = 0;
+        function closedBounds() {
+            var d = new Date(); d.setHours(0, 0, 0, 0);
+            var t0 = d.getTime(), day = 86400000;
+            if (closedRange === 'today') return [t0, null];
+            if (closedRange === 'yesterday') return [t0 - day, t0];
+            if (closedRange === '7d') return [t0 - 6 * day, null];
+            if (closedRange === 'date' && closedDate) { var x = new Date(closedDate + 'T00:00:00').getTime(); return [x, x + day]; }
+            return [null, null];
+        }
+        function closedEmptyText() {
+            return closedRange === 'today' ? '今天還沒有已結束的訊號' : closedRange === 'yesterday' ? '昨天沒有已結束的訊號' :
+                   closedRange === 'date' ? (closedDate || '這天') + ' 沒有已結束的訊號' : '還沒有已結束的訊號';
+        }
+        function fetchClosed() {
+            var b = closedBounds(), id = ++closedReq, strat = currentStrat;
+            var qs = 'strat=' + strat + (b[0] != null ? '&start=' + b[0] : '') + (b[1] != null ? '&end=' + b[1] : '');
+            fetch('/api/closed?' + qs)
+                .then(function(res) { return res.json(); })
+                .then(function(j) {
+                    if (id !== closedReq || (j.strategy || 'xuan') !== currentStrat) return;   // 舊的請求，丟掉
+                    closedList = j.signals || [];
+                    if (lastData) applySymbolFilter();
+                })
+                .catch(function(err) { console.error('已結單載入失敗:', err); });
+        }
+        (function() {
+            var btns = document.querySelectorAll('.cr-btn'), dateInput = document.getElementById('closedDate');
+            function mark() { for (var k = 0; k < btns.length; k++) btns[k].classList.toggle('active', btns[k].getAttribute('data-cr') === closedRange); }
+            for (var i = 0; i < btns.length; i++) {
+                btns[i].addEventListener('click', function() {
+                    closedRange = this.getAttribute('data-cr'); closedDate = ''; dateInput.value = '';
+                    mark(); closedList = null; fetchClosed();
+                });
+            }
+            dateInput.addEventListener('change', function() {
+                if (!this.value) { closedRange = 'today'; } else { closedRange = 'date'; closedDate = this.value; }
+                mark(); closedList = null; fetchClosed();
+            });
+        })();
 
         /* ---------- 統計頁 ---------- */
         function renderCurve(curve) {
@@ -3132,6 +3183,7 @@
                     if ((data.strategy || 'xuan') !== currentStrat) return;   // 切換策略前送出的舊請求，丟掉
                     lastData = data;
                     applySymbolFilter();
+                    fetchClosed();
                     renderStats(data);
                     renderScanList(data);
                 })
