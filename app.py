@@ -797,7 +797,7 @@ def handle_liq_alert(symbol, timeframe, direction, entry, sl, tp1, candle_time):
     try:
         import journal.paper as _paper
         added = _paper.record_liquidity(symbol, direction, entry, sl, tp1, candle_time, timeframe)
-        if added and stocks.display(symbol).upper() in bot.BOT_SYMBOLS:   # Telegram 只發那 10 個商品
+        if added and stocks.display(symbol).upper() in bot.symbol_names():   # Telegram 只發自動下單頁清單裡的商品
             msg = notifier.format_signal_message(symbol, direction, entry, sl, tp1, timeframe,
                                                  strategy_label='流動性策略', source='tv')
             notifier.send_telegram_message(msg, share=True)
@@ -847,8 +847,8 @@ def handle_ict_alert(symbol, timeframe, direction, entry, sl, tps, candle_time, 
     只記自動下單那 10 個商品；另外記一筆紙上單，用來比較抱到 TP1／TP2／TP3 的成績。"""
     try:
         name = stocks.display(symbol)
-        if name.upper() not in bot.BOT_SYMBOLS:
-            logger.info(f'[3+1 ICT 警報] {name} 不在統計的 10 個商品裡，略過')
+        if name.upper() not in bot.symbol_names():
+            logger.info(f'[3+1 ICT 警報] {name} 不在自動下單頁的商品清單裡，略過')
             return
         if database.signal_already_recorded(symbol, direction, candle_time, strategy=strat, timeframe=timeframe):
             return
@@ -1154,6 +1154,28 @@ def api_bot_toggle():
         return g
     bot.set_enabled(bool((request.get_json(force=True, silent=True) or {}).get('enabled')))
     return jsonify({'ok': True, 'enabled': bot.enabled()})
+
+
+@app.route('/api/bot/filters', methods=['GET', 'PUT'])
+def api_bot_filters():
+    """要跳「要下單嗎？」的訊號：策略、商品×方向（商品清單也決定網站收哪些 TV 訊號）。"""
+    g = _bot_guard()
+    if g:
+        return g
+    if request.method == 'PUT':
+        return jsonify({'ok': True, 'filters': bot.set_filters(request.get_json(force=True, silent=True) or {})})
+    return jsonify({'ok': True, 'filters': bot.filters()})
+
+
+@app.route('/api/bot/sizing', methods=['GET', 'PUT'])
+def api_bot_sizing():
+    """下單設定：固定賠多少／固定保證金、金額、槓桿、全倉／逐倉。"""
+    g = _bot_guard()
+    if g:
+        return g
+    if request.method == 'PUT':
+        return jsonify({'ok': True, 'sizing': bot.set_sizing(request.get_json(force=True, silent=True) or {})})
+    return jsonify({'ok': True, 'sizing': bot.sizing()})
 
 
 @app.route('/api/bot/test', methods=['POST'])
