@@ -4,9 +4,11 @@
 - 金鑰只從環境變數讀：BOT_BINGX_API_KEY / BOT_BINGX_SECRET（BingX API 只開「交易」，不要開提幣）。
 - 只連模擬盤地址 open-api-vst.bingx.com；程式裡沒有真倉的地址，不會下到真錢。
 - 3+1 和流動性兩個策略的訊號都會問。
-- 每筆風險預設 RISK_USDT（止損時虧這麼多，確認頁可改 5／10／20），數量＝風險 ÷ 止損距離；止盈倍數可選 1R／1.5R／2R。
+- 下單金額在 /bot 的「下單設定」改（存在 bot_kv 的 sizing）：
+    固定每單最多賠幾塊（數量＝金額 ÷ 止損距離），或固定每單保證金幾塊（數量＝保證金 × 槓桿 ÷ 價格）；確認頁可改成設定的 0.5／1／2 倍。
+  止盈倍數可選 1R／1.5R／2R。
 - 進場預設掛限價單在訊號的入場價（等價格回來才成交），也可以選市價；網站那筆訊號結單前沒成交就自動撤單。
-- 全倉；槓桿開到該幣的上限、最多 LEV_MAX。
+- 槓桿、全倉／逐倉也在「下單設定」改；槓桿超過該幣上限就用該幣上限。逐倉時止損比爆倉價還遠就不下。
 - 本金：直接看交易所的模擬金餘額（你自己把模擬金轉到只剩 1000）。保證金不夠就不推播、不下單。
 - 同一個幣同一個方向已經有倉位 → 不再推播。
 - 確認沒有時間限制，但現價離入場價超過止損距離的一半、價格已碰到止損／止盈、或網站那筆訊號已結單 → 作廢。
@@ -17,6 +19,7 @@ import json
 import logging
 import math
 import os
+import re
 import secrets
 import threading
 import time
@@ -32,14 +35,19 @@ logger = logging.getLogger(__name__)
 RISK_USDT = 10.0          # 每筆止損時虧多少（模擬金），預設值
 RISKS = (5.0, 10.0, 20.0)   # 確認頁可選的風險
 RRS = (1.0, 1.5, 2.0)       # 確認頁可選的止盈倍數
-MARGIN_MODE = 'cross'       # 全倉
+MARGIN_MODE = 'cross'       # 預設全倉（實際用「下單設定」的 margin_mode）
 LEV_MAX = 100             # 槓桿上限
+SIZING_DEFAULT = {'mode': 'risk', 'risk': RISK_USDT, 'margin': 20.0, 'lev': 20, 'margin_mode': 'cross'}
+AMOUNT_MULTS = (0.5, 1.0, 2.0)   # 確認頁可選：設定金額的幾倍
 PRICE_DRIFT = 0.5         # 現價離入場價最多可以偏「止損距離 × 0.5」
 TFS = ('5m', '15m')
 HOURS = (8, 24)           # 台灣時間 8:00～24:00 才問
-# 只幫這幾個商品下單（網站顯示的名字）；要改可在 Render 設 BOT_SYMBOLS=BTC,ETH,...
-BOT_SYMBOLS = {t.strip().upper() for t in (os.environ.get('BOT_SYMBOLS') or
-               'BTC,ETH,SOL,BNB,XRP,NEAR,NASDAQ100,SP500,DOWJONES,RUSSELL2000').split(',') if t.strip()}
+# 預設商品（網站顯示的名字）；之後在 /bot 頁面「要跳的訊號」可以自己新增／移除、勾方向（存在 bot_kv 的 filters）
+# Render 的 BOT_SYMBOLS 只當「第一次還沒存過設定」時的預設值
+DEFAULT_SYMBOLS = [t.strip().upper() for t in (os.environ.get('BOT_SYMBOLS') or
+                   'BTC,ETH,SOL,BNB,XRP,NEAR,NASDAQ100,SP500,DOWJONES,RUSSELL2000').split(',') if t.strip()]
+BOT_SYMBOLS = set(DEFAULT_SYMBOLS)   # 舊名字留著相容；現在要用 symbol_names()
+STRATS = (('ict', '3+1'), ('lict', '獵豹'))
 # 統計（已結單、勝率、累積盈虧、曲線）從這個時間開始重新算：2026-12-12 22:30 台灣時間（改成只做上面 10 個商品那天）
 STATS_SINCE = int(os.environ.get('BOT_STATS_SINCE') or 1797085800000)
 TW = timezone(timedelta(hours=8))
@@ -185,6 +193,121 @@ def set_enabled(on: bool):
     cloud_backup.push('bot_kv', [{'k': 'enabled', 'v': '1' if on else '0'}])
 
 
+# ---------------------------------------------------------------- 下單設定（金額算法、槓桿、全倉／逐倉）
+def sizing() -> dict:
+    with database._lock:
+        conn = database.get_connection()
+        r = conn.execute("SELECT v FROM bot_kv WHERE k = 'sizing'").fetchone()
+        conn.close()
+    try:
+        d = json.loads(r[0]) if r and r[0] else {}
+    except Exception:
+        d = {}
+    return _clean_sizing(d)
+
+
+def _clean_sizing(d: dict) -> dict:
+    out = dict(SIZING_DEFAULT)
+    def num(k, lo, hi):
+        try:
+            v = float(d.get(k))
+            if lo <= v <= hi:
+                out[k] = round(v, 2)
+        except (TypeError, ValueError):
+            pass
+    if d.get('mode') in ('risk', 'margin'):
+        out['mode'] = d['mode']
+    num('risk', 0.5, 100000)
+    num('margin', 1, 1000000)
+    try:
+        out['lev'] = max(1, min(LEV_MAX, int(float(d.get('lev')))))
+    except (TypeError, ValueError):
+        pass
+    if d.get('margin_mode') in ('cross', 'isolated'):
+        out['margin_mode'] = d['margin_mode']
+    return out
+
+
+def set_sizing(d: dict) -> dict:
+    cfg = _clean_sizing(d or {})
+    v = json.dumps(cfg)
+    with database._lock:
+        conn = database.get_connection()
+        conn.execute("INSERT OR REPLACE INTO bot_kv (k, v) VALUES ('sizing', ?)", (v,))
+        conn.commit()
+        conn.close()
+    cloud_backup.push('bot_kv', [{'k': 'sizing', 'v': v}])
+    return cfg
+
+
+def amounts(cfg=None):
+    """確認頁可選的金額（設定值的 0.5／1／2 倍）。"""
+    cfg = cfg or sizing()
+    base = cfg['risk'] if cfg['mode'] == 'risk' else cfg['margin']
+    return [round(base * m, 2) for m in AMOUNT_MULTS]
+
+
+# ---------------------------------------------------------------- 要跳「要下單嗎？」的訊號（策略、商品×方向）
+def _default_filters():
+    return {'strategies': {k: True for k, _ in STRATS},
+            'symbols': [{'name': n, 'long': True, 'short': True} for n in DEFAULT_SYMBOLS]}
+
+
+def filters() -> dict:
+    with database._lock:
+        conn = database.get_connection()
+        r = conn.execute("SELECT v FROM bot_kv WHERE k = 'filters'").fetchone()
+        conn.close()
+    try:
+        f = json.loads(r[0]) if r and r[0] else None
+    except Exception:
+        f = None
+    if not isinstance(f, dict) or not isinstance(f.get('symbols'), list):
+        return _default_filters()
+    st = f.get('strategies') or {}
+    f['strategies'] = {k: bool(st.get(k, True)) for k, _ in STRATS}
+    return f
+
+
+def set_filters(d: dict) -> dict:
+    """存設定：商品名稱大寫、去掉重複和怪字；最多 60 個。"""
+    out, seen = [], set()
+    for x in (d.get('symbols') or [])[:60]:
+        n = re.sub(r'[^A-Z0-9]', '', str((x or {}).get('name') or '').upper())[:20]
+        if n.endswith('USDT') and len(n) > 4:
+            n = n[:-4]
+        if not n or n in seen:
+            continue
+        seen.add(n)
+        out.append({'name': n, 'long': bool(x.get('long')), 'short': bool(x.get('short'))})
+    st = d.get('strategies') or {}
+    f = {'strategies': {k: bool(st.get(k)) for k, _ in STRATS}, 'symbols': out}
+    v = json.dumps(f, ensure_ascii=False)
+    with database._lock:
+        conn = database.get_connection()
+        conn.execute("INSERT OR REPLACE INTO bot_kv (k, v) VALUES ('filters', ?)", (v,))
+        conn.commit()
+        conn.close()
+    cloud_backup.push('bot_kv', [{'k': 'filters', 'v': v}])
+    return f
+
+
+def symbol_names() -> set:
+    """網站接收 TV 訊號的商品（清單裡有的都收，不管有沒有勾方向）。"""
+    return {x['name'] for x in filters()['symbols']}
+
+
+def wants(name: str, strategy: str, direction: str) -> bool:
+    """這個訊號要不要推播問「要下單嗎？」：策略有勾、商品在清單裡、那個方向有勾。"""
+    f = filters()
+    if not f['strategies'].get(strategy, False):
+        return False
+    for x in f['symbols']:
+        if x['name'] == (name or '').upper():
+            return bool(x.get('long' if direction == 'long' else 'short'))
+    return False
+
+
 # ---------------------------------------------------------------- 交易所小工具
 def _pos_side(direction):
     return 'long' if direction == 'long' else 'short'
@@ -227,19 +350,27 @@ def _max_lev(ex, symbol, direction):
         return LEV_MAX
 
 
-def plan(entry, sl, price=None, max_lev=LEV_MAX, risk=RISK_USDT, rr=1.0, direction=None):
-    """數量＝風險 ÷ 止損距離；止盈＝進場價 ± 倍數 × 止損距離；全倉，槓桿開到該幣上限（最多 LEV_MAX）。
-    price：用哪個價格當進場（限價單＝訊號入場價，市價單＝現價）。"""
+def plan(entry, sl, price=None, max_lev=LEV_MAX, amount=None, rr=1.0, direction=None, cfg=None):
+    """照「下單設定」算數量：
+    固定賠多少（mode=risk）：數量＝金額 ÷ 止損距離；固定保證金（mode=margin）：數量＝保證金 × 槓桿 ÷ 價格。
+    槓桿＝設定的倍數，超過該幣上限（max_lev）就用上限。止盈＝進場價 ± 倍數 × 止損距離。
+    price：用哪個價格當進場（限價單＝訊號入場價，市價單＝現價）；amount：這筆用的金額（沒給就用設定值）。"""
+    cfg = cfg or sizing()
     p = price or entry
     dist = abs(p - sl)
     if not p or not dist:
         return None
-    qty = risk / dist
-    lev = max(1, min(LEV_MAX, int(max_lev or LEV_MAX)))
+    lev = max(1, min(LEV_MAX, int(cfg['lev']), int(max_lev or LEV_MAX)))
+    amt = float(amount or (cfg['risk'] if cfg['mode'] == 'risk' else cfg['margin']))
+    qty = amt / dist if cfg['mode'] == 'risk' else amt * lev / p
     notional = qty * p
     sign = 1 if (direction or ('long' if sl < p else 'short')) == 'long' else -1
-    return {'qty': qty, 'lev': lev, 'notional': notional, 'margin': notional / lev, 'sl_pct': dist / p * 100,
-            'tp': p + sign * rr * dist, 'risk': risk, 'rr': rr, 'price': p}
+    sl_pct = dist / p * 100
+    liq_pct = 100.0 / lev    # 逐倉大約走這麼多 % 就爆倉（沒算維持保證金，實際會再早一點）
+    return {'qty': qty, 'lev': lev, 'notional': notional, 'margin': notional / lev, 'sl_pct': sl_pct,
+            'tp': p + sign * rr * dist, 'risk': qty * dist, 'rr': rr, 'price': p, 'mode': cfg['mode'], 'amount': amt,
+            'margin_mode': cfg['margin_mode'], 'liq_pct': liq_pct,
+            'liq_risk': cfg['margin_mode'] == 'isolated' and sl_pct >= liq_pct * 0.85}
 
 
 def _in_hours(ms):
@@ -272,7 +403,7 @@ def on_signal(symbol, direction, entry, sl, tp, candle_time, timeframe, score=No
     """TradingView「3+1獵豹」的新訊號進來時呼叫（在背景跑，不拖慢）。strategy：ict＝3+1、lict＝獵豹。"""
     if not configured() or timeframe not in TFS:
         return
-    if __import__('stocks').display(symbol).upper() not in BOT_SYMBOLS:
+    if not wants(__import__('stocks').display(symbol), strategy, direction):
         return
     now = int(time.time() * 1000)
     if not _in_hours(now) or not enabled():
@@ -294,6 +425,8 @@ def _on_signal(symbol, direction, entry, sl, tp, candle_time, timeframe, score, 
             free = _free_usdt(ex)
             if not pl:
                 o['status'], o['reason'] = 'expired', '止損距離算不出來'
+            elif pl['liq_risk']:
+                o['status'], o['reason'] = 'expired', f"逐倉 {pl['lev']} 倍大約走 {pl['liq_pct']:.2f}% 就爆倉，止損 {pl['sl_pct']:.2f}% 比爆倉還遠，請降低槓桿"
             elif pl['margin'] * 1.05 > free:
                 o['status'], o['reason'] = 'expired', f"保證金不夠（要 {pl['margin']:.1f}，剩 {free:.1f}）"
             else:
@@ -319,7 +452,7 @@ def _on_signal(symbol, direction, entry, sl, tp, candle_time, timeframe, score, 
     base = __import__('stocks').display(symbol)
     side = '做多' if direction == 'long' else '做空'
     push.notify_bot(f'要下單嗎？{base} {side}（{STRAT_NAME.get(strategy, strategy)}・{timeframe}）',
-                    f'入場 {entry:.6g}　止損 {sl:.6g}　止盈 {tp:.6g}\n{RISK_USDT:g} 模擬金風險 → 約 {row["qty"]:.4g} 顆',
+                    f'入場 {entry:.6g}　止損 {sl:.6g}　止盈 {tp:.6g}\n打到止損約賠 {row["qty"] * abs(entry - sl):.4g} 模擬金・{row["leverage"]} 倍 → 約 {row["qty"]:.4g} 顆',
                     f'/bot/confirm/{row["tok"]}', f'bot-{row["tok"]}')
 
 
@@ -354,15 +487,24 @@ def check(o, ex=None, entry_type='limit'):
 def confirm(tok, opts=None):
     opts = opts or {}
     entry_type = 'market' if opts.get('entry_type') == 'market' else 'limit'
+    cfg = sizing()
+    allowed = amounts(cfg)
     try:
-        risk = float(opts.get('risk') or RISK_USDT)
+        amt = float(opts.get('amount') or opts.get('risk') or allowed[1])
         rr = float(opts.get('rr') or 1)
     except (TypeError, ValueError):
-        risk, rr = RISK_USDT, 1.0
-    if risk not in RISKS:
-        risk = RISK_USDT
+        amt, rr = allowed[1], 1.0
+    if not any(abs(amt - a) < 1e-9 for a in allowed):
+        amt = allowed[1]
     if rr not in RRS:
         rr = 1.0
+    try:   # 確認頁可以改這筆的槓桿（1～100，超過該幣上限一樣用上限）
+        if opts.get('lev'):
+            cfg = dict(cfg, lev=max(1, min(LEV_MAX, int(float(opts['lev'])))))
+    except (TypeError, ValueError):
+        pass
+    if opts.get('margin_mode') in ('cross', 'isolated'):   # 確認頁可以改這筆是全倉還是逐倉
+        cfg = dict(cfg, margin_mode=opts['margin_mode'])
     o = _get(tok=tok)
     if not o:
         return {'ok': False, 'error': '找不到這筆'}
@@ -381,7 +523,10 @@ def confirm(tok, opts=None):
             sym = o['symbol']
             hedged = bool(ex.fetch_position_mode(sym).get('hedged'))
             pl = plan(o['entry'], o['sl'], px if entry_type == 'market' else o['entry'],
-                      _max_lev(ex, sym, o['direction']), risk, rr, o['direction'])
+                      _max_lev(ex, sym, o['direction']), amt, rr, o['direction'], cfg)
+            if pl['liq_risk']:
+                return {'ok': False, 'error': f"逐倉 {pl['lev']} 倍大約走 {pl['liq_pct']:.2f}% 就爆倉，止損 {pl['sl_pct']:.2f}% 比爆倉還遠，請到下單設定降低槓桿",
+                        'order': o}
             qty = float(ex.amount_to_precision(sym, pl['qty']))
             m = ex.market(sym)
             min_amt = ((m.get('limits') or {}).get('amount') or {}).get('min') or 0
@@ -389,9 +534,9 @@ def confirm(tok, opts=None):
                 o = _update(o['id'], status='failed', reason=f'數量 {pl["qty"]:.6g} 低於交易所最小單位 {min_amt}')
                 return {'ok': False, 'error': o['reason'], 'order': o}
             try:
-                ex.set_margin_mode(MARGIN_MODE, sym)
+                ex.set_margin_mode(cfg['margin_mode'], sym)
             except Exception as e:
-                logger.info(f'[自動下單] 全倉設定略過: {e}')
+                logger.info(f'[自動下單] 全倉／逐倉設定略過: {e}')
             ex.set_leverage(pl['lev'], sym, {'side': ('LONG' if o['direction'] == 'long' else 'SHORT') if hedged else 'BOTH'})
             free = _free_usdt(ex)
             need = qty * pl['price'] / pl['lev']
@@ -403,8 +548,8 @@ def confirm(tok, opts=None):
                       'stopLoss': {'triggerPrice': o['sl'], 'type': 'STOP_MARKET'},
                       'takeProfit': {'triggerPrice': pl['tp'], 'type': 'TAKE_PROFIT_MARKET'}}
             now = int(time.time() * 1000)
-            common = dict(qty=qty, leverage=pl['lev'], entry_type=entry_type, risk=risk, rr=rr,
-                          tp_used=float(ex.price_to_precision(sym, pl['tp'])), margin_mode=MARGIN_MODE)
+            common = dict(qty=qty, leverage=pl['lev'], entry_type=entry_type, risk=round(qty * abs(pl['price'] - o['sl']), 4), rr=rr,
+                          tp_used=float(ex.price_to_precision(sym, pl['tp'])), margin_mode=cfg['margin_mode'])
             if entry_type == 'limit':
                 res = ex.create_order(sym, 'limit', side, qty, o['entry'], params)
                 o = _update(o['id'], status='working', reason=None, order_id=str(res.get('id') or ''), **common)
@@ -611,22 +756,24 @@ def report():
         o['sig_status'] = sig.get('status') if sig else None
         o.pop('order_id', None)
     # 統計只算「重新統計之後下的單」，而且只算現在有在做的商品
+    names = symbol_names()
     closed = sorted([o for o in rows if o['status'] == 'closed' and o['pnl'] is not None
                      and (o.get('created_at') or 0) >= STATS_SINCE
-                     and __import__('stocks').display(o['symbol']).upper() in BOT_SYMBOLS], key=lambda x: x['closed_at'])
+                     and __import__('stocks').display(o['symbol']).upper() in names], key=lambda x: x['closed_at'])
     cum, curve = 0.0, []
     for o in closed:
         cum += o['pnl']
         curve.append([o['closed_at'], round(cum, 2)])
     slip = [abs(o['fill_price'] - o['entry']) / o['entry'] * 100 for o in rows
             if o['status'] in ('placed', 'closed') and o['fill_price'] and o['entry']]
-    return {'ok': True, 'configured': configured(), 'enabled': enabled(), 'risk': RISK_USDT, 'lev_max': LEV_MAX,
+    cfg = sizing()
+    return {'ok': True, 'configured': configured(), 'enabled': enabled(), 'risk': cfg['risk'], 'lev_max': LEV_MAX, 'sizing': cfg,
             'stats': {'pnl': round(cum, 2), 'closed': len(closed),
                       'win_rate': round(sum(1 for o in closed if o['pnl'] > 0) / len(closed) * 100, 1) if closed else None,
                       'open': sum(1 for o in rows if o['status'] == 'placed'),
                       'working': sum(1 for o in rows if o['status'] == 'working'),
                       'slip': round(sum(slip) / len(slip), 3) if slip else None},
-            'curve': curve, 'orders': rows[:200], 'stats_since': STATS_SINCE}
+            'curve': curve, 'orders': rows[:200], 'stats_since': STATS_SINCE, 'filters': filters()}
 
 
 def order_view(tok):
@@ -641,6 +788,13 @@ def order_view(tok):
         mkt_ok = abs(px - o['entry']) <= allow
         mkt_why = (f'現價離入場價 {abs(px - o["entry"]):.6g}，允許範圍 ±{allow:.6g}' if mkt_ok
                    else f'現價離入場價太遠（允許 ±{allow:.6g}），只能掛限價')
+    cfg = sizing()
+    coin_max = None
+    if o['status'] == 'pending' and configured():   # 這個幣最高能開幾倍（確認頁顯示用）
+        try:
+            coin_max = _max_lev(_client(), o['symbol'], o['direction'])
+        except Exception:
+            coin_max = None
     sig = _signal_row(o) or {}
     try:
         detail = json.loads(sig.get('score_detail') or '[]')
@@ -648,6 +802,6 @@ def order_view(tok):
         detail = []
     o.pop('order_id', None)
     return {'ok': True, 'order': o, 'can': ok, 'why': why, 'price': px, 'mkt_ok': mkt_ok, 'mkt_why': mkt_why,
-            'max_lev': o.get('leverage') or LEV_MAX, 'risk': RISK_USDT, 'risks': RISKS, 'rrs': RRS, 'margin_mode': MARGIN_MODE,
+            'max_lev': o.get('leverage') or LEV_MAX, 'coin_max': coin_max or LEV_MAX, 'sizing': cfg, 'amounts': amounts(cfg), 'rrs': RRS, 'margin_mode': cfg['margin_mode'],
             'score': {'total': sig.get('total_score'), 'max': sig.get('score_max'), 'detail': detail, 'warning': sig.get('warning')},
             'signal_status': sig.get('status')}
