@@ -8,8 +8,9 @@
 <link rel="icon" href="/icon-192.png">
 <style>
     :root {
-        --bg: #0A0E15; --panel: #0F1520; --cell: #0B1019; --border: #1A2232; --text: #E6EAF2; --text-dim: #8A94A7;
-        --accent: #7DD3FC; --on-accent: #06131F; --long: #2BD48B; --short: #FF5A6E; --gold: #F5B841;
+        /* 淺色版 */
+        --bg: #F5F7FA; --panel: #FFFFFF; --cell: #F0F3F7; --border: #E2E7EE; --text: #1A2230; --text-dim: #6B7588;
+        --accent: #0B7BC2; --on-accent: #FFFFFF; --long: #12A66A; --short: #E0435A; --gold: #B7791F;
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
@@ -18,7 +19,7 @@
     .top h1 { font-size: 20px; margin: 0; }
     .top a { color: var(--accent); font-size: 13px; text-decoration: none; margin-left: auto; }
     .tag { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 9px; background: rgba(245,184,65,.16); color: var(--gold); }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
     .card h2 { font-size: 15px; margin: 0 0 10px; }
     .dim { color: var(--text-dim); } .pos { color: var(--long); } .neg { color: var(--short); }
     .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
@@ -31,12 +32,12 @@
     .note.bad { background: rgba(255,90,110,.08); border: 1px solid rgba(255,90,110,.35); }
     .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
     .btn { border: 0; border-radius: 12px; padding: 12px; font-size: 15px; font-weight: 800; cursor: pointer; font-family: inherit; }
-    .btn.go { background: var(--long); color: #04130C; } .btn.no { background: none; border: 1px solid #3A4A63; color: #AEB7C8; }
+    .btn.go { background: var(--long); color: #FFFFFF; } .btn.no { background: none; border: 1px solid var(--border); color: var(--text-dim); }
     .btn:disabled { opacity: .5; cursor: default; }
-    .ghost { background: none; border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 7px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
+    .ghost { background: #FFFFFF; border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 7px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
     .small { font-size: 12px; color: var(--text-dim); line-height: 1.6; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .sw { width: 44px; height: 24px; border-radius: 999px; background: #3A4A63; position: relative; border: 0; cursor: pointer; flex-shrink: 0; }
+    .sw { width: 44px; height: 24px; border-radius: 999px; background: #C9D1DC; position: relative; border: 0; cursor: pointer; flex-shrink: 0; }
     .sw i { position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
     .sw.on { background: var(--long); } .sw.on i { left: 23px; }
     .kp { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 12px 0; }
@@ -48,22 +49,45 @@
     th { color: var(--text-dim); font-weight: 500; text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     td { padding: 8px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     .st { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
-    .s-pending { background: rgba(245,184,65,.16); color: var(--gold); } .s-placed { background: rgba(125,211,252,.14); color: var(--accent); }
+    .s-pending { background: rgba(245,184,65,.16); color: var(--gold); } .s-placed { background: rgba(11,123,194,.12); color: var(--accent); }
     .s-tp { background: rgba(43,212,139,.14); color: var(--long); } .s-sl { background: rgba(255,90,110,.14); color: var(--short); }
     .s-x { background: var(--border); color: var(--text-dim); } .s-fail { background: rgba(255,90,110,.08); color: var(--short); }
     td a { color: var(--accent); }
     .why { font-size: 11px; color: var(--text-dim); white-space: normal; max-width: 260px; }
     .seg { display: flex; gap: 4px; flex: 1; } .bar .seg { flex: 0 0 auto; margin-left: auto; }
-    .seg button { flex: 1; background: none; border: 1px solid var(--border); color: #AEB7C8; border-radius: 9px; padding: 7px 10px; font-size: 13px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+    .seg button { flex: 1; background: none; border: 1px solid var(--border); color: var(--text-dim); border-radius: 9px; padding: 7px 10px; font-size: 13px; cursor: pointer; font-family: inherit; white-space: nowrap; }
     .bar .seg button { padding: 3px 10px; font-size: 12px; border-radius: 999px; }
-    .seg button.on { border-color: var(--accent); background: rgba(125,211,252,.12); color: var(--accent); font-weight: 700; }
+    .seg button.on { border-color: var(--accent); background: rgba(11,123,194,.10); color: var(--accent); font-weight: 700; }
     .seg button:disabled { opacity: .35; cursor: default; }
     #cfChart { width: 100%; height: 230px; display: block; }
     .scl { display: flex; flex-direction: column; gap: 6px; }
     .sci { display: grid; grid-template-columns: 1fr auto; font-size: 12.5px; row-gap: 3px; }
     .scb { grid-column: 1 / 3; height: 5px; background: var(--border); border-radius: 9px; overflow: hidden; } .scb i { display: block; height: 100%; background: var(--long); }
     .note.warn { background: rgba(245,184,65,.1); border: 1px solid rgba(245,184,65,.35); color: var(--gold); margin-bottom: 0; }
-    .mm { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: rgba(125,211,252,.14); color: var(--accent); }
+    .mm { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: rgba(11,123,194,.12); color: var(--accent); }
+    /* 要跳的訊號 */
+    .fsec { font-size: 13px; font-weight: 700; color: var(--text-dim); margin: 14px 0 8px; }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip { border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; font-size: 13.5px; background: var(--cell); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+    .chip.on { border-color: var(--accent); background: rgba(11,123,194,.10); color: var(--accent); font-weight: 700; }
+    input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+    .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+    .ftab th.c, .ftab td.c { text-align: center; } .ftab td, .ftab th { padding: 7px 6px; }
+    .xbtn { background: none; border: 0; color: var(--text-dim); cursor: pointer; font-size: 15px; padding: 0 4px; }
+    .xbtn:hover { color: var(--short); }
+    .fadd { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+    .fadd input[type=text] { border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font-size: 13.5px; width: 180px; font-family: inherit; }
+    .save { background: var(--accent); color: #FFFFFF; border: 0; border-radius: 10px; padding: 8px 18px; font-weight: 700; font-size: 13.5px; cursor: pointer; font-family: inherit; }
+    .save:disabled { opacity: .5; cursor: default; }
+    @media (max-width: 760px) { .fgrid { grid-template-columns: 1fr; } }
+    .fhead { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+    .fhead h2 { margin: 0; } .fhead b { margin-left: auto; color: var(--text-dim); font-size: 14px; }
+    .fsec2 { font-size: 14.5px; font-weight: 800; margin: 18px 0 4px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .zrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; font-size: 13.5px; }
+    .zrow > span:first-child { width: 92px; color: var(--text-dim); }
+    .zrow input[type=number] { border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font-size: 14px; width: 110px; font-family: inherit; }
+    .zrow .seg { flex: 0 0 auto; }
+    .zex { background: var(--cell); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.7; }
     @media (max-width: 760px) { .kp { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -85,10 +109,20 @@
         <svg id="curve" role="img" aria-label="累積盈虧"></svg>
         <div class="bar" style="margin-top:12px"><button class="ghost" id="testBtn" type="button">連線測試</button><span class="small" id="testMsg">只讀模擬金餘額，不會下單</span></div>
     </div>
+    <div class="card" id="fcard">
+        <div class="fhead" id="fHead"><h2>設定</h2><span class="small" id="fSum"></span><b id="fArrow">▸ 展開</b></div>
+        <div id="fWrap" hidden>
+            <div class="fsec2">下單設定</div>
+            <div id="zbody"><div class="small">載入中…</div></div>
+            <div class="fsec2">要跳「要下單嗎？」的訊號</div>
+            <div class="small">只有勾起來的組合，才會推播問你要不要下單。清單裡的商品網站都會收 TradingView 訊號（記錄、統計、發 Telegram），沒勾的方向只是不問你下單；從清單移除的商品，網站就不收它的訊號。</div>
+            <div id="fbody"><div class="small" style="margin-top:10px">載入中…</div></div>
+        </div>
+    </div>
     <div class="card"><h2>每一筆</h2><div class="tw" id="list"><div class="small">載入中…</div></div></div>
     <div class="small">
-        規則：TradingView「3+1獵豹」指標的 3+1 和獵豹 5m、15m 訊號（只做 10 個商品），台灣時間 8:00～24:00 才問。預設掛限價單在訊號入場價，網站那筆訊號結單前沒成交就自動撤單；
-        每筆風險預設 <b id="riskTxt">10</b> 模擬金（確認頁可改 5／10／20），止盈 1R／1.5R／2R；全倉，槓桿開到該幣上限（最多 100 倍）。
+        規則：TradingView「3+1獵豹」指標的 3+1 和獵豹 5m、15m 訊號（只做上面清單裡的商品），台灣時間 8:00～24:00 才問。預設掛限價單在訊號入場價，網站那筆訊號結單前沒成交就自動撤單；
+        每筆金額、槓桿、全倉／逐倉照上面「設定 → 下單設定」（確認頁可改成設定金額的 0.5／1／2 倍），止盈 1R／1.5R／2R；槓桿超過該幣上限就用該幣上限；逐倉時止損比爆倉價還遠就不下。
         同一個幣同方向已經有倉位或掛單就不問。要收到「要下單嗎？」的推播，請在網站的「設定 → 手機通知」打開「下單確認」。
     </div>
     {% endif %}
@@ -101,6 +135,7 @@ function dispSym(sym) { var b = String(sym || '').split('/')[0]; if (STOCK_DN[b]
 var TOK = {{ tok|tojson }};
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function px(v) { if (v == null) return '—'; var n = Number(v); return n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(4) : n.toPrecision(4); }
+function pts(d) { var a = Math.abs(d); return (d < 0 ? '−' : '+') + (a >= 100 ? a.toFixed(1) : a >= 10 ? a.toFixed(2) : a >= 1 ? a.toFixed(3) : a.toPrecision(3)); }
 function tm(ms) { var d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 function sgn(v, d) { if (v == null) return '—'; return '<span class="' + (v > 0 ? 'pos' : v < 0 ? 'neg' : '') + '">' + (v > 0 ? '+' : '') + Number(v).toFixed(d == null ? 2 : d) + '</span>'; }
 function api(url, body) {
@@ -116,13 +151,16 @@ function stHtml(o) {
 function sigHtml(s) { return s === 'tp_hit' ? '<span class="pos">止盈 +1R</span>' : s === 'sl_hit' ? '<span class="neg">止損 −1R</span>' : s === 'open' ? '<span class="dim">進行中</span>' : '<span class="dim">—</span>'; }
 
 // ---- 確認頁
-var CF = { j: null, et: 'limit', risk: 10, rr: 1, tf: null, candles: null };
+var CF = { j: null, et: 'limit', amt: 10, rr: 1, tf: null, candles: null };
 function cfPlan() {
     var j = CF.j, o = j.order, L = o.direction === 'long';
     var p = CF.et === 'market' && j.price ? j.price : o.entry, dist = Math.abs(p - o.sl);
     if (!dist) return null;
-    var qty = CF.risk / dist, lev = Math.max(1, Math.min(100, j.max_lev || 100)), notional = qty * p;
-    return { p: p, qty: qty, lev: lev, notional: notional, margin: notional / lev, tp: p + (L ? 1 : -1) * CF.rr * dist, slp: (o.sl - p) / p * 100 };
+    var z = j.sizing || { mode: 'risk', lev: 100, margin_mode: 'cross' }, mmode = CF.mm || z.margin_mode;
+    var lev = Math.max(1, Math.min(CF.lev || z.lev || 100, j.coin_max || 100));
+    var qty = z.mode === 'margin' ? CF.amt * lev / p : CF.amt / dist, notional = qty * p;
+    return { p: p, qty: qty, lev: lev, notional: notional, margin: notional / lev, tp: p + (L ? 1 : -1) * CF.rr * dist, slp: (o.sl - p) / p * 100,
+             loss: qty * dist, mm: mmode, liq: mmode === 'isolated' && Math.abs((o.sl - p) / p * 100) >= 100 / lev * 0.85 };
 }
 function seg(name, items, cur) {
     return '<div class="seg" data-seg="' + name + '">' + items.map(function(x) {
@@ -135,10 +173,12 @@ function loadConfirm() {
     box.innerHTML = '<div class="card"><div class="small">載入中…</div></div>';
     api('/api/bot/order/' + encodeURIComponent(TOK)).then(function(j) {
         if (!j.ok) { box.innerHTML = '<div class="card"><h2>找不到這筆</h2><div class="small">' + esc(j.error) + '</div></div>'; return; }
-        CF.j = j; CF.risk = j.risk || 10;
+        CF.j = j; if (!CF.amtSet) CF.amt = (j.amounts || [5, 10, 20])[1];
+        if (!CF.lev) CF.lev = (j.sizing || {}).lev || 20;
+        if (!CF.mm) CF.mm = (j.sizing || {}).margin_mode || 'cross';
         if (!CF.tf) CF.tf = j.order.timeframe === '15m' ? '15m' : '5m';
         if (!j.mkt_ok) CF.et = 'limit';
-        renderConfirm(); loadChart();
+        renderConfirm();
     }).catch(function() { box.innerHTML = '<div class="card"><div class="small">載入失敗，重新整理再試一次</div></div>'; });
 }
 function stratName(s) { return ({ liq: '流動性', ict: '3+1 ICT', lict: '獵豹' })[s] || '3+1'; }
@@ -147,26 +187,33 @@ function renderConfirm() {
     var pending = o.status === 'pending', pl = pending ? cfPlan() : null;
     var strat = stratName(o.strategy);
     var h = '<div class="card"><div class="bar"><b style="font-size:19px">' + esc(dispSym(o.symbol)) + '</b><span class="side ' + (L ? 'long' : 'short') + '">' + (L ? '▲ 做多' : '▼ 做空') + '</span>' +
-            '<span class="small">' + strat + '・' + esc(o.timeframe) + '・' + tm(o.created_at) + (o.score != null ? '・<b style="color:var(--text)">' + o.score + ' 分</b>' : '') + '</span></div></div>';
-    // 盤面
-    h += '<div class="card"><div class="bar" style="margin-bottom:6px"><b>盤面</b>' + seg('tf', [['5m', '5m'], ['15m', '15m'], ['1h', '1H']], CF.tf) + '</div><svg id="cfChart"><text x="50%" y="50%" text-anchor="middle" style="fill:var(--text-dim);font-size:12px">K 線載入中…</text></svg></div>';
-    // 分數明細
+            '<span class="small">' + strat + '・' + esc(o.timeframe) + '・' + tm(o.created_at) + (o.score != null ? '・<b style="color:var(--text)">' + o.score + ' 分</b>' : '') + '</span></div>';
+    // 分數明細（跟幣種放同一格）
     var sc = j.score || {}, det = sc.detail || [];
     if (det.length) {
-        h += '<div class="card"><div class="bar" style="margin-bottom:6px"><b>3+1 分數明細</b><span class="small">' + (sc.total != null ? sc.total + ' / ' + (sc.max || 100) : '') + '</span></div><div class="scl">' +
+        h += '<div class="bar" style="margin:12px 0 6px"><b>3+1 分數明細</b><span class="small">' + (sc.total != null ? sc.total + ' / ' + (sc.max || 100) : '') + '</span></div><div class="scl">' +
              det.map(function(it) {
                  var pct = it.m ? Math.max(0, Math.min(100, it.s / it.m * 100)) : 0, col = it.n === '逆勢' ? 'neg' : it.n === '順勢' ? 'pos' : 'dim';
                  return '<div class="sci"><span>' + esc(it.l || it.k) + (it.n ? ' <span class="' + col + '">' + esc(it.n) + '</span>' : '') + '</span><span class="mono">' + it.s + '/' + it.m + '</span><div class="scb"><i style="width:' + pct.toFixed(0) + '%"></i></div></div>';
-             }).join('') + '</div>' + (sc.warning ? '<div class="note warn">⚠ ' + esc(sc.warning) + '</div>' : '') + '</div>';
+             }).join('') + '</div>' + (sc.warning ? '<div class="note warn">⚠ ' + esc(sc.warning) + '</div>' : '');
+    } else if (sc.total != null) {
+        h += '<div class="small" style="margin-top:8px">分數：<b style="color:var(--text)">' + sc.total + ' / ' + (sc.max || 100) + '</b></div>';
     } else if (o.strategy && o.strategy !== 'xuan') {
-        h += '<div class="card"><b>分數</b><div class="small" style="margin-top:4px">' + stratName(o.strategy) + ' 沒有分數。</div></div>';
+        h += '<div class="small" style="margin-top:8px">' + stratName(o.strategy) + ' 沒有分數。</div>';
     }
+    h += '</div>';
     // 選項
+    var cmax = Math.max(1, Math.min(100, j.coin_max || 100)), levNow = Math.min(CF.lev || 20, cmax);
     if (pending) {
         h += '<div class="card"><b>下單選項</b>' +
              '<div class="small" style="margin:10px 0 4px">進場方式</div>' + seg('et', [['limit', '掛限價 ' + px(o.entry)], ['market', '市價馬上進', !j.mkt_ok]], CF.et) +
-             '<div class="small" style="margin:10px 0 4px">這筆風險（模擬金）</div>' + seg('risk', (j.risks || [5, 10, 20]).map(function(r) { return [r, String(r)]; }), CF.risk) +
+             '<div class="small" style="margin:10px 0 4px">' + ((j.sizing || {}).mode === 'margin' ? '這筆保證金（模擬金）' : '這筆最多賠（模擬金）') + '</div>' + seg('amt', (j.amounts || [5, 10, 20]).map(function(r) { return [r, String(r)]; }), CF.amt) +
              '<div class="small" style="margin:10px 0 4px">止盈倍數</div>' + seg('rr', (j.rrs || [1, 1.5, 2]).map(function(r) { return [r, r + 'R']; }), CF.rr) +
+             '<div class="small" style="margin:10px 0 4px">保證金模式（預設照設定，可以只改這一筆）</div>' + seg('mm', [['cross', '全倉'], ['isolated', '逐倉']], CF.mm) +
+             '<div class="small" style="margin:10px 0 4px">槓桿（預設照設定，可以只改這一筆；拉條最右邊＝這個幣最高 ' + cmax + ' 倍）</div>' +
+             '<div class="zrow" style="margin:0"><input type="range" id="cfLevR" min="1" max="' + cmax + '" step="1" value="' + levNow + '" style="flex:1;min-width:160px;accent-color:var(--accent)">' +
+             '<input type="number" id="cfLev" min="1" max="' + cmax + '" step="1" value="' + levNow + '" style="width:80px"> 倍</div>' +
+             (CF.lev > cmax ? '<div class="small">設定是 ' + CF.lev + ' 倍，但這個幣最高只能 ' + cmax + ' 倍，所以用 ' + cmax + ' 倍</div>' : '') +
              (!j.mkt_ok && j.mkt_why ? '<div class="small" style="margin-top:6px">' + esc(j.mkt_why) + '</div>' : '') + '</div>';
     }
     // 數字
@@ -174,16 +221,19 @@ function renderConfirm() {
     if (pl) {
         var tpp = (pl.tp - pl.p) / pl.p * 100;
         h += '<div class="row"><span class="dim">' + (CF.et === 'limit' ? '掛單價' : '進場（照現價）') + '</span><span class="mono" style="color:var(--accent)">' + px(pl.p) + '</span></div>' +
-             '<div class="row"><span class="dim">止損</span><span class="mono neg">' + px(o.sl) + '（' + pl.slp.toFixed(2) + '%）</span></div>' +
-             '<div class="row"><span class="dim">止盈（' + CF.rr + 'R）</span><span class="mono pos">' + px(pl.tp) + '（' + (tpp > 0 ? '+' : '') + tpp.toFixed(2) + '%）</span></div>' +
-             '<div class="row"><span class="dim">數量</span><span class="mono">' + Number(pl.qty).toPrecision(4) + '（約 ' + pl.notional.toFixed(0) + '）</span></div>' +
-             '<div class="row"><span class="dim">止損時虧／止盈時賺</span><span class="mono"><span class="neg">−' + CF.risk + '</span>／<span class="pos">+' + (CF.risk * CF.rr).toFixed(CF.rr % 1 ? 1 : 0) + '</span></span></div>' +
-             '<div class="row"><span class="dim">保證金</span><span class="mono"><span class="mm">全倉</span> ' + pl.lev + ' 倍・約 ' + pl.margin.toFixed(1) + '</span></div>';
+             '<div class="row"><span class="dim">止損</span><span class="mono neg">' + px(o.sl) + '（' + pl.slp.toFixed(2) + '%・' + pts(o.sl - pl.p) + ' 點）</span></div>' +
+             '<div class="row"><span class="dim">止盈（' + CF.rr + 'R）</span><span class="mono pos">' + px(pl.tp) + '（' + (tpp > 0 ? '+' : '') + tpp.toFixed(2) + '%・' + pts(pl.tp - pl.p) + ' 點）</span></div>' +
+             '<div class="row"><span class="dim">倉位價值</span><span class="mono">' + pl.notional.toFixed(2) + '　<span class="dim">（數量 ' + Number(pl.qty).toPrecision(4) + '）</span></span></div>' +
+             '<div class="row"><span class="dim">槓桿</span><span class="mono"><span class="mm">' + (pl.mm === 'isolated' ? '逐倉' : '全倉') + '</span> ' + pl.lev + ' 倍</span></div>' +
+             '<div class="row"><span class="dim">保證金</span><span class="mono">約 ' + pl.margin.toFixed(2) + '</span></div>' +
+             '<div class="row"><span class="dim">止損時虧／止盈時賺</span><span class="mono"><span class="neg">−' + pl.loss.toFixed(2) + '</span>／<span class="pos">+' + (pl.loss * CF.rr).toFixed(2) + '</span></span></div>' +
+             '<div class="row"><span class="dim">實盤 %（保證金漲跌）</span><span class="mono"><span class="neg">−' + (Math.abs(pl.slp) * pl.lev).toFixed(2) + '%</span>／<span class="pos">+' + (Math.abs(tpp) * pl.lev).toFixed(2) + '%</span></span></div>' +
+             (pl.liq ? '<div class="note bad">⚠ 逐倉 ' + pl.lev + ' 倍大約走 ' + (100 / pl.lev).toFixed(2) + '% 就爆倉，這筆止損 ' + Math.abs(pl.slp).toFixed(2) + '% 比爆倉還遠，會下不了，請降低槓桿或改全倉</div>' : '');
     } else {
         h += '<div class="row"><span class="dim">入場價</span><span class="mono">' + px(o.entry) + '</span></div>' +
              '<div class="row"><span class="dim">止損</span><span class="mono neg">' + px(o.sl) + '</span></div>' +
              '<div class="row"><span class="dim">止盈' + (o.rr ? '（' + o.rr + 'R）' : '') + '</span><span class="mono pos">' + px(o.tp_used || o.tp) + '</span></div>';
-        if (o.qty && o.status !== 'expired' && o.status !== 'rejected') h += '<div class="row"><span class="dim">數量／槓桿</span><span class="mono">' + o.qty + (o.leverage ? '・' + o.leverage + ' 倍' + (o.margin_mode === 'cross' ? '全倉' : '') : '') + '</span></div>';
+        if (o.qty && o.status !== 'expired' && o.status !== 'rejected') h += '<div class="row"><span class="dim">數量／槓桿</span><span class="mono">' + o.qty + (o.leverage ? '・' + o.leverage + ' 倍' + (o.margin_mode === 'cross' ? '全倉' : o.margin_mode === 'isolated' ? '逐倉' : '') : '') + '</span></div>';
         if (o.fill_price) h += '<div class="row"><span class="dim">成交價</span><span class="mono">' + px(o.fill_price) + '</span></div>';
     }
     if (j.price) h += '<div class="row"><span class="dim">現在價格</span><span class="mono">' + px(j.price) + '</span></div>';
@@ -200,15 +250,22 @@ function renderConfirm() {
             var b = ev.target.closest('button'); if (!b || b.disabled) return;
             var k = g.getAttribute('data-seg'), v = b.getAttribute('data-v');
             if (k === 'tf') { CF.tf = v; renderConfirm(); loadChart(); return; }
-            if (k === 'et') CF.et = v; else CF[k] = Number(v);
+            if (k === 'et' || k === 'mm') CF[k] = v; else { CF[k] = Number(v); if (k === 'amt') CF.amtSet = true; }
             renderConfirm(); drawCf();
         });
     });
     drawCf();
+    var levIn = document.getElementById('cfLev'), levR = document.getElementById('cfLevR');
+    var setLev = function(v) { v = Math.round(Number(v)); if (v >= 1) { CF.lev = Math.min(cmax, v); renderConfirm(); } };
+    if (levIn) levIn.onchange = function() { setLev(levIn.value); };
+    if (levR) {
+        levR.oninput = function() { if (levIn) levIn.value = levR.value; };   // 拉的時候數字跟著動
+        levR.onchange = function() { setLev(levR.value); };                    // 放開才重算
+    }
     var go = document.getElementById('goBtn'), no = document.getElementById('noBtn');
     if (go) go.onclick = function() {
         go.disabled = no.disabled = true; go.textContent = CF.et === 'limit' ? '掛單中…' : '下單中…';
-        api('/api/bot/order/' + encodeURIComponent(TOK) + '/confirm', { entry_type: CF.et, risk: CF.risk, rr: CF.rr }).then(function(r) {
+        api('/api/bot/order/' + encodeURIComponent(TOK) + '/confirm', { entry_type: CF.et, amount: CF.amt, rr: CF.rr, lev: CF.lev, margin_mode: CF.mm }).then(function(r) {
             if (!r.ok) alertBox('沒成功：' + (r.error || '')); loadConfirm(); loadState();
         }).catch(function() { alertBox('連線失敗，請重新整理再看一次狀態'); });
     };
@@ -264,12 +321,11 @@ function loadState() {
     api('/api/bot/state').then(function(j) {
         if (!j.ok) return;
         state = j;
-        document.getElementById('riskTxt').textContent = j.risk;
         var sw = document.getElementById('sw');
         sw.classList.toggle('on', !!j.enabled);
         document.getElementById('swText').textContent = '自動下單：' + (j.enabled ? '開啟' : '暫停');
         document.getElementById('swHint').textContent = j.enabled ? '關掉後就不會再推播「要下單嗎？」' : '打開後，新訊號會推播問你';
-        document.getElementById('cfg').textContent = j.configured ? '預設風險 ' + j.risk + ' 模擬金・全倉・槓桿上限 ' + j.lev_max + ' 倍' : '⚠ 還沒在 Render 設定 BOT_BINGX_API_KEY / BOT_BINGX_SECRET';
+        document.getElementById('cfg').textContent = j.configured ? zText(j.sizing) : '⚠ 還沒在 Render 設定 BOT_BINGX_API_KEY / BOT_BINGX_SECRET';
         var s = j.stats;
         document.getElementById('kp').innerHTML = [['累積盈虧', sgn(s.pnl) + ' <small class="dim" style="font-size:11px">模擬金</small>'], ['已結單', s.closed + ' 筆'],
             ['勝率', s.win_rate == null ? '—' : '<span class="' + (s.win_rate >= 50 ? 'pos' : 'neg') + '">' + Math.round(s.win_rate) + '%</span>'],
@@ -280,7 +336,7 @@ function loadState() {
         var since = document.getElementById('statsSince');
         if (!since) { since = document.createElement('div'); since.id = 'statsSince'; since.className = 'small'; since.style.marginTop = '4px';
                       document.getElementById('kp').insertAdjacentElement('afterend', since); }
-        since.textContent = j.stats_since ? '已結單、勝率、累積盈虧從 ' + tm(j.stats_since) + ' 開始重新統計（只算 BTC ETH SOL BNB XRP NEAR 和 4 個美指）' : '';
+        since.textContent = j.stats_since ? '已結單、勝率、累積盈虧從 ' + tm(j.stats_since) + ' 開始重新統計（只算上面清單裡的商品）' : '';
         var rows = j.orders || [];
         document.getElementById('list').innerHTML = !rows.length ? '<div class="small">還沒有紀錄。有 3+1／獵豹訊號時會推播問你，按下單之後就會出現在這裡。</div>' :
             '<table><thead><tr><th>時間</th><th>幣</th><th>策略</th><th>方向</th><th>週期</th><th>進場</th><th>風險</th><th>倍數</th><th>狀態</th><th>成交價</th><th>數量</th><th>槓桿</th><th>盈虧</th><th>網站記的結果</th></tr></thead><tbody>' +
@@ -322,8 +378,143 @@ document.getElementById('testBtn').onclick = function() {
                            : '<span class="neg">❌ ' + esc(r.error) + '</span>';
     }).catch(function() { m.textContent = '連線失敗'; });
 };
-loadConfirm(); loadState();
+// ---- 要跳「要下單嗎？」的訊號（策略、商品×方向）
+var FL = null, FL_DIRTY = false, STOCK4 = ['NASDAQ100', 'SP500', 'DOWJONES', 'RUSSELL2000'];
+function loadFilters() {
+    api('/api/bot/filters').then(function(j) { if (j.ok) { FL = j.filters; FL_DIRTY = false; renderFilters(); } })
+        .catch(function() { document.getElementById('fbody').innerHTML = '<div class="small">載入失敗，重新整理再試一次</div>'; });
+}
+function fTable(list, off) {
+    return '<table class="ftab"><thead><tr><th>商品</th><th class="c pos">做多</th><th class="c neg">做空</th><th></th></tr></thead><tbody>' +
+        list.map(function(x, i) {
+            var k = off + i;
+            return '<tr><td>' + esc(x.name) + '</td>' +
+                   '<td class="c"><input type="checkbox" data-sym="' + k + '" data-d="long"' + (x.long ? ' checked' : '') + '></td>' +
+                   '<td class="c"><input type="checkbox" data-sym="' + k + '" data-d="short"' + (x.short ? ' checked' : '') + '></td>' +
+                   '<td class="c"><button type="button" class="xbtn" data-rm="' + k + '" title="從清單移除">✕</button></td></tr>';
+        }).join('') + '</tbody></table>';
+}
+function renderFilters() {
+    var f = FL, half = Math.ceil(f.symbols.length / 2);
+    var h = '<div class="fsec">策略</div><div class="chips">' + [['ict', '3+1'], ['lict', '獵豹']].map(function(s) {
+            var on = !!f.strategies[s[0]];
+            return '<label class="chip' + (on ? ' on' : '') + '"><input type="checkbox" data-st="' + s[0] + '"' + (on ? ' checked' : '') + '>' + s[1] + '</label>';
+        }).join('') + '</div>' +
+        '<div class="fsec">商品 × 方向</div>' +
+        (f.symbols.length ? '<div class="fgrid">' + fTable(f.symbols.slice(0, half), 0) + fTable(f.symbols.slice(half), half) + '</div>' : '<div class="small">清單是空的：網站不會收任何 TradingView 訊號。</div>') +
+        '<div class="fadd"><input type="text" id="fNew" placeholder="新增商品，例如 AVAX" maxlength="20"><button type="button" class="ghost" id="fAdd">＋ 新增</button></div>' +
+        '<div class="fadd"><button type="button" class="ghost" data-act="all">全選</button><button type="button" class="ghost" data-act="none">全不選</button>' +
+        '<button type="button" class="ghost" data-act="stock">美股只做多</button><span style="flex:1"></span>' +
+        '<span class="small" id="fMsg">' + (FL_DIRTY ? '有改動還沒儲存' : '') + '</span><button type="button" class="save" id="fSave"' + (FL_DIRTY ? '' : ' disabled') + '>儲存</button></div>' +
+        '<div class="small" style="margin-top:8px">新增的商品名稱要跟 BingX 一樣（例如 AVAX、LINK、DOGE），也要記得在 TradingView 幫它建警報，網站才收得到。</div>';
+    document.getElementById('fbody').innerHTML = h;
+    fSummary();
+}
+function fChanged() { FL_DIRTY = true; renderFilters(); }
+document.getElementById('fcard').addEventListener('change', function(ev) {
+    var t = ev.target;
+    if (t.matches('input[data-st]')) { FL.strategies[t.getAttribute('data-st')] = t.checked; fChanged(); }
+    else if (t.matches('input[data-sym]')) { FL.symbols[Number(t.getAttribute('data-sym'))][t.getAttribute('data-d')] = t.checked; fChanged(); }
+});
+function fAdd() {
+    var inp = document.getElementById('fNew'), n = (inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/USDT$/, '');
+    if (!n) return;
+    if (FL.symbols.some(function(x) { return x.name === n; })) { document.getElementById('fMsg').textContent = n + ' 已經在清單裡'; return; }
+    FL.symbols.push({ name: n, long: true, short: true }); fChanged();
+}
+document.getElementById('fcard').addEventListener('keydown', function(ev) { if (ev.target.id === 'fNew' && ev.key === 'Enter') fAdd(); });
+document.getElementById('fcard').addEventListener('click', function(ev) {
+    var b = ev.target.closest('button'); if (!b || !FL) return;
+    if (b.id === 'fAdd') return fAdd();
+    if (b.hasAttribute('data-rm')) { FL.symbols.splice(Number(b.getAttribute('data-rm')), 1); return fChanged(); }
+    var act = b.getAttribute('data-act');
+    if (act === 'all' || act === 'none') {
+        var v = act === 'all'; FL.strategies.ict = FL.strategies.lict = v;
+        FL.symbols.forEach(function(x) { x.long = x.short = v; }); return fChanged();
+    }
+    if (act === 'stock') { FL.symbols.forEach(function(x) { if (STOCK4.indexOf(x.name) >= 0) { x.long = true; x.short = false; } }); return fChanged(); }
+    if (b.id === 'fSave') {
+        b.disabled = true; document.getElementById('fMsg').textContent = '儲存中…';
+        fetch('/api/bot/filters', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(FL) })
+            .then(function(r) { return r.json(); }).then(function(j) {
+                if (!j.ok) { document.getElementById('fMsg').textContent = '沒存成功：' + (j.error || ''); b.disabled = false; return; }
+                FL = j.filters; FL_DIRTY = false; renderFilters(); document.getElementById('fMsg').textContent = '✅ 已儲存'; loadState();
+            }).catch(function() { document.getElementById('fMsg').textContent = '連線失敗，再按一次'; b.disabled = false; });
+    }
+});
+
+// ---- 下單設定（固定賠多少／固定保證金、金額、槓桿、全倉／逐倉）
+var ZS = null, Z_DIRTY = false;
+function zText(z) {
+    if (!z) return '';
+    return (z.mode === 'margin' ? '每單保證金 ' + z.margin : '每單最多賠 ' + z.risk) + ' 模擬金・' + z.lev + ' 倍・' + (z.margin_mode === 'isolated' ? '逐倉' : '全倉');
+}
+function fSummary() {
+    var t = [];
+    if (ZS) t.push(zText(ZS));
+    if (FL) t.push([['ict', '3+1'], ['lict', '獵豹']].filter(function(s) { return FL.strategies[s[0]]; }).map(function(s) { return s[1]; }).join('、') + '・' + FL.symbols.length + ' 個商品');
+    document.getElementById('fSum').textContent = t.join('｜');
+}
+function loadSizing() {
+    api('/api/bot/sizing').then(function(j) { if (j.ok) { ZS = j.sizing; Z_DIRTY = false; renderSizing(); } })
+        .catch(function() { document.getElementById('zbody').innerHTML = '<div class="small">載入失敗，重新整理再試一次</div>'; });
+}
+function zExample(z) {
+    var lev = z.lev, slp = 1, amt = z.mode === 'margin' ? z.margin : z.risk;
+    var notional = z.mode === 'margin' ? amt * lev : amt / (slp / 100), margin = notional / lev, loss = notional * slp / 100;
+    var t = '舉例：止損距離 ' + slp + '% 時 → 開倉約 <b>' + notional.toFixed(0) + '</b>、保證金約 <b>' + margin.toFixed(1) + '</b>、打到止損賠 <b class="neg">' + loss.toFixed(2) + '</b>（模擬金）';
+    t += z.mode === 'margin' ? '<br>固定保證金：止損越遠賠越多（止損 2% 就賠 ' + (loss * 2).toFixed(2) + '）' : '<br>固定賠多少：止損遠就自動開小、近就開大，每單打到止損都賠 ' + amt;
+    if (z.margin_mode === 'isolated') t += '<br>逐倉 ' + lev + ' 倍：價格反向大約走 <b>' + (100 / lev).toFixed(2) + '%</b> 就爆倉；止損比這個還遠的單會自動不下';
+    return t;
+}
+function renderSizing() {
+    var z = ZS;
+    var h = '<div class="zrow"><span>下單方式</span>' + seg('zmode', [['risk', '每單最多賠幾塊'], ['margin', '每單拿幾塊當保證金']], z.mode) + '</div>' +
+        '<div class="zrow"><span>' + (z.mode === 'margin' ? '每單保證金' : '每單最多賠') + '</span><input type="number" id="zAmt" min="0.5" step="1" value="' + (z.mode === 'margin' ? z.margin : z.risk) + '"> 模擬金</div>' +
+        '<div class="zrow"><span>槓桿</span><input type="number" id="zLev" min="1" max="100" step="1" value="' + z.lev + '"> 倍<span class="small">（超過該幣上限就用上限）</span></div>' +
+        '<div class="zrow"><span>保證金模式</span>' + seg('zmm', [['cross', '全倉'], ['isolated', '逐倉']], z.margin_mode) + '</div>' +
+        '<div class="zex" id="zEx">' + zExample(z) + '</div>' +
+        '<div class="fadd"><span style="flex:1"></span><span class="small" id="zMsg">' + (Z_DIRTY ? '有改動還沒儲存' : '') + '</span><button type="button" class="save" id="zSave"' + (Z_DIRTY ? '' : ' disabled') + '>儲存下單設定</button></div>';
+    document.getElementById('zbody').innerHTML = h;
+    fSummary();
+}
+function zChanged() { Z_DIRTY = true; renderSizing(); }
+document.getElementById('zbody').addEventListener('click', function(ev) {
+    var b = ev.target.closest('button'); if (!b || !ZS) return;
+    var g = b.closest('[data-seg]');
+    if (g) { var k = g.getAttribute('data-seg'), v = b.getAttribute('data-v'); if (k === 'zmode') ZS.mode = v; if (k === 'zmm') ZS.margin_mode = v; return zChanged(); }
+    if (b.id === 'zSave') {
+        b.disabled = true; document.getElementById('zMsg').textContent = '儲存中…';
+        fetch('/api/bot/sizing', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ZS) })
+            .then(function(r) { return r.json(); }).then(function(j) {
+                if (!j.ok) { document.getElementById('zMsg').textContent = '沒存成功：' + (j.error || ''); b.disabled = false; return; }
+                ZS = j.sizing; Z_DIRTY = false; renderSizing(); document.getElementById('zMsg').textContent = '✅ 已儲存'; loadState();
+            }).catch(function() { document.getElementById('zMsg').textContent = '連線失敗，再按一次'; b.disabled = false; });
+    }
+});
+document.getElementById('zbody').addEventListener('input', function(ev) {
+    var t = ev.target, v = Number(t.value);
+    if (t.id === 'zAmt' && v > 0) { if (ZS.mode === 'margin') ZS.margin = v; else ZS.risk = v; }
+    else if (t.id === 'zLev' && v >= 1) ZS.lev = Math.min(100, Math.round(v));
+    else return;
+    Z_DIRTY = true;
+    document.getElementById('zEx').innerHTML = zExample(ZS);
+    document.getElementById('zMsg').textContent = '有改動還沒儲存'; document.getElementById('zSave').disabled = false;
+    fSummary();
+});
+// 設定卡片：平常收起來，點標題展開（記住上次開關）
+function fToggle(open) {
+    document.getElementById('fWrap').hidden = !open;
+    document.getElementById('fArrow').textContent = open ? '▾ 收起' : '▸ 展開';
+    try { localStorage.setItem('botSetOpen', open ? '1' : '0'); } catch (e) {}
+}
+document.getElementById('fHead').addEventListener('click', function() { fToggle(document.getElementById('fWrap').hidden); });
+try { if (localStorage.getItem('botSetOpen') === '1') fToggle(true); } catch (e) {}
+
+loadConfirm(); loadState(); loadFilters(); loadSizing();
+
 setInterval(loadState, 30000);
+
 </script>
 {% endif %}
 </body>
