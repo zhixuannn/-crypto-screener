@@ -119,7 +119,7 @@
             <div id="fbody"><div class="small" style="margin-top:10px">載入中…</div></div>
         </div>
     </div>
-    <div class="card"><div class="bar" style="margin-bottom:10px"><h2 style="margin:0">每一筆</h2><span id="lvBar" style="margin-left:auto"></span></div><div class="tw" id="list"><div class="small">載入中…</div></div></div>
+    <div class="card"><div class="bar" style="margin-bottom:10px"><h2 style="margin:0">今天每一筆</h2><span id="lvBar" style="margin-left:auto"></span></div><div class="tw" id="list"><div class="small">載入中…</div></div></div>
     <div class="small">
         規則：TradingView「3+1獵豹」指標的 3+1 和獵豹 5m、15m 訊號（只做上面清單裡的商品），台灣時間 8:00～24:00 才問。預設掛限價單在訊號入場價，網站那筆訊號結單前沒成交就自動撤單；
         每筆金額、槓桿、全倉／逐倉照上面「設定 → 下單設定」（確認頁可改成設定金額的 0.5／1／2 倍），止盈 1R／1.5R／2R；槓桿超過該幣上限就用該幣上限；逐倉時止損比爆倉價還遠就不下。
@@ -337,8 +337,13 @@ function loadState() {
         if (!since) { since = document.createElement('div'); since.id = 'statsSince'; since.className = 'small'; since.style.marginTop = '4px';
                       document.getElementById('kp').insertAdjacentElement('afterend', since); }
         since.textContent = j.stats_since ? '已結單、勝率、累積盈虧從 ' + tm(j.stats_since) + ' 開始重新統計（只算上面清單裡的商品）' : '';
-        var LD = listDay(), now = Date.now(), d0 = now - now % 86400000;   // 今天＝台灣早上 8 點換日
-        var all = (j.orders || []).filter(function(o) { return LD === 'all' || (o.created_at || 0) >= d0; }), LV = listView();
+        renderList(j);
+    });
+}
+// 「每一筆」列表：按篩選按鈕時直接用手上的資料重畫，不用再跟伺服器要（按起來才不會卡）
+function renderList(j) {
+        var now = Date.now(), d0 = now - now % 86400000;   // 只顯示今天的單（台灣早上 8 點換日）
+        var all = (j.orders || []).filter(function(o) { return (o.created_at || 0) >= d0; }), LV = listView();
         // 預設不顯示「已作廢」「你按了不要」；也可以只看還在等你確認的
         var rows = all.filter(function(o) {
             if (LV === 'pending') return o.status === 'pending';
@@ -346,9 +351,8 @@ function loadState() {
             return true;
         });
         var nHide = all.filter(function(o) { return o.status === 'expired' || o.status === 'rejected'; }).length;
-        document.getElementById('lvBar').innerHTML = '<span style="display:inline-flex;gap:10px;flex-wrap:wrap">' + seg('ld', [['today', '今天'], ['all', '全部日期']], LD) +
-            seg('lv', [['live', '不含作廢'], ['pending', '只看等你確認'], ['all', '全部（含作廢 ' + nHide + '）']], LV) + '</span>';
-        document.getElementById('list').innerHTML = !rows.length ? '<div class="small">' + ((j.orders || []).length ? (LD === 'today' && !all.length ? '今天還沒有單（台灣早上 8 點換日），按「全部日期」可以看以前的。' : '這個分類沒有紀錄。') : '還沒有紀錄。有 3+1／獵豹訊號時會推播問你，按下單之後就會出現在這裡。') + '</div>' :
+        document.getElementById('lvBar').innerHTML = seg('lv', [['live', '不含作廢'], ['pending', '只看等你確認'], ['all', '全部（含作廢 ' + nHide + '）']], LV);
+        document.getElementById('list').innerHTML = !rows.length ? '<div class="small">' + (all.length ? '今天這個分類沒有單。' : '今天還沒有單（台灣早上 8 點換日）。有 3+1／獵豹訊號時會推播問你，按下單之後就會出現在這裡。') + '</div>' :
             '<table><thead><tr><th>時間</th><th>幣</th><th>策略</th><th>方向</th><th>週期</th><th>進場</th><th>風險</th><th>倍數</th><th>狀態</th><th>成交價</th><th>數量</th><th>槓桿</th><th>盈虧</th><th>網站記的結果</th></tr></thead><tbody>' +
             rows.map(function(o) {
                 var L = o.direction === 'long';
@@ -363,7 +367,6 @@ function loadState() {
                        '<td class="mono">' + (o.status === 'placed' || o.status === 'closed' ? o.leverage + 'x' : '<span class="dim">—</span>') + '</td>' +
                        '<td class="mono">' + (o.status === 'closed' ? sgn(o.pnl) : '<span class="dim">—</span>') + '</td><td>' + sigHtml(o.sig_status) + '</td></tr>';
             }).join('') + '</tbody></table>';
-    });
 }
 function drawCurve(c) {
     var svg = document.getElementById('curve'), W = svg.clientWidth || 600, H = 120;
@@ -390,12 +393,10 @@ document.getElementById('testBtn').onclick = function() {
 };
 // ---- 每一筆：要顯示哪些（記住上次選的）
 function listView() { try { return localStorage.getItem('botListView') || 'live'; } catch (e) { return 'live'; } }
-function listDay() { try { return localStorage.getItem('botListDay') || 'today'; } catch (e) { return 'today'; } }
 document.addEventListener('click', function(ev) {
     var b = ev.target.closest('#lvBar button'); if (!b) return;
-    var g = b.closest('[data-seg]').getAttribute('data-seg');
-    try { localStorage.setItem(g === 'ld' ? 'botListDay' : 'botListView', b.getAttribute('data-v')); } catch (e) {}
-    if (state) { loadState(); }
+    try { localStorage.setItem('botListView', b.getAttribute('data-v')); } catch (e) {}
+    if (state) renderList(state);
 });
 
 // ---- 要跳「要下單嗎？」的訊號（策略、商品×方向）
