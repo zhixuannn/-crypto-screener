@@ -687,7 +687,7 @@
 
             <div class="st-tabs" id="stTabs" role="tablist">
                 <button type="button" data-stab="key" class="on">重點</button>
-                {% if show_journal %}<button type="button" data-stab="an">績效分析</button>{% endif %}
+                <button type="button" data-stab="an">績效分析</button>
                 <button type="button" data-stab="time">時間</button>
                 <button type="button" data-stab="quality">訊號品質</button>
                 <button type="button" data-stab="data">數據面</button>
@@ -715,11 +715,11 @@
             <div class="panel" id="lsBox"><div class="empty">載入中...</div></div>
             </div>
 
-            {% if show_journal %}
             <div class="st-sec" data-st="an">
             <div class="an-card" id="anCard">
-                <div class="an-head" id="anToggle"><span>績效分析</span><small>用白話問 AI，或自己挑條件看績效（只有你看得到）</small><b id="anArrow">▾</b></div>
+                <div class="an-head" id="anToggle"><span>績效分析</span><small>{% if show_journal %}用白話問 AI，或自己挑條件看績效（AI 問答只有你看得到）{% else %}自己挑條件看績效{% endif %}</small><b id="anArrow">▾</b></div>
                 <div id="anBody">
+                    {% if show_journal %}
                     <div class="an-ai">
                         <div class="an-ai-row">
                             <input id="anQ" maxlength="300" placeholder="例如：D 段做空、數據支持的勝率多少？哪個時段最爛？" autocomplete="off">
@@ -728,6 +728,7 @@
                         <div class="an-ai-status" id="anAiStatus">載入中…</div>
                         <div id="anChat"></div>
                     </div>
+                    {% endif %}
                     <button type="button" class="an-fhead" id="anFHead"><b>篩選條件</b><span id="anFSum">全部</span><i id="anFArrow">▸ 點這裡挑條件</i></button>
                     <div id="anFilters" style="display:none"></div>
                     <div class="an-actions">
@@ -739,7 +740,6 @@
                 </div>
             </div>
             </div>
-            {% endif %}
 
             <div class="st-sec" data-st="time all">
             <div class="section-head"><span class="sh-left">時間</span>
@@ -2347,8 +2347,10 @@
                 box.style.display = open ? '' : 'none';
                 document.getElementById('anFArrow').textContent = open ? '▾ 收起來' : '▸ 點這裡挑條件';
             });
-            document.getElementById('anAsk').addEventListener('click', anAsk);
-            document.getElementById('anQ').addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing) anAsk(); });
+            if (document.getElementById('anAsk')) {   // AI 問答只有登入的人有；別人只看得到篩選器
+                document.getElementById('anAsk').addEventListener('click', anAsk);
+                document.getElementById('anQ').addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing) anAsk(); });
+            }
             fetch('/api/analysis/meta').then(function(r) { return r.json(); }).then(function(j) {
                 anState.meta = j;
                 anAiStatus(j.ai);
@@ -2364,6 +2366,7 @@
         }
         function anAiStatus(ai) {
             var el = document.getElementById('anAiStatus'), btn = document.getElementById('anAsk');
+            if (!el || !btn) return;
             if (!ai || !ai.enabled) {
                 el.textContent = 'AI 問答還沒開（要在 Render 加上 ANTHROPIC_API_KEY）。下面的篩選器可以直接用。';
                 btn.disabled = true;
