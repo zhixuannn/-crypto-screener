@@ -1074,18 +1074,14 @@ def api_candles():
 
 @app.route('/api/analysis/meta')
 def api_analysis_meta():
-    """績效分析：可選的幣種、資料範圍、AI 有沒有開。只有登入交易日誌的人能用。"""
-    if not _journal_logged_in():
-        return jsonify({'ok': False, 'error': '請先登入'}), 403
+    """績效分析：可選的幣種、資料範圍、AI 有沒有開。大家都能看（AI 問答另外只給登入的人）。"""
     import analysis
     return jsonify({'ok': True, **analysis.meta()})
 
 
 @app.route('/api/analysis/query', methods=['POST'])
 def api_analysis_query():
-    """績效分析篩選器：{filters, group_by} → 筆數、勝率、總 R、回撤、資金曲線、分組、明細。"""
-    if not _journal_logged_in():
-        return jsonify({'ok': False, 'error': '請先登入'}), 403
+    """績效分析篩選器：{filters, group_by} → 筆數、勝率、總 R、回撤、資金曲線、分組、明細。大家都能看。"""
     import analysis
     body = request.get_json(silent=True) or {}
     try:
