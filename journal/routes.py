@@ -383,6 +383,43 @@ def api_paper_settle():
     return jsonify(paper.settle_open())
 
 
+# ---------------------------------------------------------------- 我的分析（台股／美股看法對答案）
+@bp.route('/api/ideas')
+@login_required
+def api_ideas():
+    from . import ideas
+    return jsonify(ideas.list_all())
+
+
+@bp.route('/api/ideas/lookup')
+@login_required
+def api_ideas_lookup():
+    from . import ideas
+    return jsonify(ideas.lookup(request.args.get('code')))
+
+
+@bp.route('/api/ideas', methods=['POST'])
+@login_required
+def api_ideas_create():
+    from . import ideas
+    return jsonify(ideas.create(request.get_json(silent=True) or {}))
+
+
+@bp.route('/api/ideas/<iid>', methods=['PATCH'])
+@login_required
+def api_ideas_update(iid):
+    from . import ideas
+    return jsonify(ideas.update(iid, request.get_json(silent=True) or {}))
+
+
+@bp.route('/api/ideas/<iid>', methods=['DELETE'])
+@login_required
+def api_ideas_delete(iid):
+    from . import ideas
+    ideas.delete(iid)
+    return jsonify({'ok': True})
+
+
 @bp.route('/api/upload', methods=['POST'])
 @login_required
 def api_upload():
