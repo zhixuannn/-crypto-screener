@@ -2351,13 +2351,33 @@
                 document.getElementById('anAsk').addEventListener('click', anAsk);
                 document.getElementById('anQ').addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing) anAsk(); });
             }
-            fetch('/api/analysis/meta').then(function(r) { return r.json(); }).then(function(j) {
+            anLoadMeta(0);
+        }
+        // 讀篩選器資料；伺服器剛重開或在更新時會失敗，自動再試 3 次（每次等久一點），還是不行才顯示「再試一次」按鈕
+        function anLoadMeta(tries) {
+            var res = document.getElementById('anResult');
+            fetch('/api/analysis/meta', { cache: 'no-store' }).then(function(r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            }).then(function(j) {
+                if (!j || j.ok === false) throw new Error((j && j.error) || '資料有誤');
                 anState.meta = j;
                 anAiStatus(j.ai);
                 document.getElementById('anMeta').textContent = j.n ? '共 ' + j.n + ' 筆已結束（' + j.first_date + ' ～ ' + j.last_date + '）' : '';
                 anRenderFilters();
                 anQuery();
-            }).catch(function() { document.getElementById('anResult').innerHTML = '<div class="empty">載入失敗</div>'; });
+            }).catch(function(err) {
+                console.error('績效分析載入失敗:', err);
+                if (tries < 3) {
+                    res.innerHTML = '<div class="empty">伺服器暖身中，' + (tries + 1) * 5 + ' 秒後自動再試…</div>';
+                    setTimeout(function() { anLoadMeta(tries + 1); }, (tries + 1) * 5000);
+                    return;
+                }
+                var st = document.getElementById('anAiStatus');
+                if (st) st.textContent = '';
+                res.innerHTML = '<div class="empty">載入失敗（' + String(err && err.message || err).slice(0, 60) + '）　<button type="button" id="anRetry">再試一次</button></div>';
+                document.getElementById('anRetry').addEventListener('click', function() { res.innerHTML = '<div class="empty">載入中…</div>'; anLoadMeta(0); });
+            });
         }
         function anSetOpen(open) {
             document.getElementById('anBody').style.display = open ? '' : 'none';
