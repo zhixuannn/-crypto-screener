@@ -66,6 +66,11 @@
     .note.warn { background: rgba(245,184,65,.1); border: 1px solid rgba(245,184,65,.35); color: var(--gold); margin-bottom: 0; }
     .mm { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: rgba(11,123,194,.12); color: var(--accent); }
     /* 要跳的訊號 */
+    .dbig { display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-top: 10px; }
+    .dbig button { flex: 1; border: 0; background: #FFFFFF; padding: 11px 6px; font-weight: 700; font-size: 14.5px; color: var(--text-dim); cursor: pointer; font-family: inherit; }
+    .dbig button.on { background: var(--text); color: #FFFFFF; } .dbig button.flip.on { background: var(--gold); }
+    .dsel { border: 1px solid var(--border); border-radius: 8px; padding: 5px 6px; font-size: 13px; background: #FFFFFF; font-family: inherit; }
+    .dtab td, .dtab th { padding: 7px 6px; } .dtag { font-size: 10.5px; padding: 1px 6px; border-radius: 6px; background: var(--cell); color: var(--text-dim); margin-left: 4px; }
     .fsec { font-size: 13px; font-weight: 700; color: var(--text-dim); margin: 14px 0 8px; }
     .chips { display: flex; gap: 8px; flex-wrap: wrap; }
     .chip { border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; font-size: 13.5px; background: var(--cell); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
@@ -112,10 +117,13 @@
     <div class="card" id="fcard">
         <div class="fhead" id="fHead"><h2>設定</h2><span class="small" id="fSum"></span><b id="fArrow">▸ 展開</b></div>
         <div id="fWrap" hidden>
+            <div class="fsec2">方向規則（哪個方向的訊號要收）</div>
+            <div class="small">TradingView 警報設「雙向」全部送來，這裡決定收哪個方向。沒通過的訊號不記錄、不發 Telegram、不問下單。</div>
+            <div id="dbody"><div class="small" style="margin-top:10px">載入中…</div></div>
             <div class="fsec2">下單設定</div>
             <div id="zbody"><div class="small">載入中…</div></div>
             <div class="fsec2">要跳「要下單嗎？」的訊號</div>
-            <div class="small">只有勾起來的組合，才會推播問你要不要下單。清單裡的商品網站都會收 TradingView 訊號（記錄、統計、發 Telegram），沒勾的方向只是不問你下單；從清單移除的商品，網站就不收它的訊號。</div>
+            <div class="small">只有勾起來的組合，才會推播問你要不要下單。清單裡的商品網站都會收 TradingView 訊號（通過上面方向規則的才會記錄、統計、發 Telegram），沒勾的方向只是不問你下單；從清單移除的商品，網站就不收它的訊號。</div>
             <div id="fbody"><div class="small" style="margin-top:10px">載入中…</div></div>
         </div>
     </div>
@@ -459,7 +467,7 @@ document.getElementById('fcard').addEventListener('click', function(ev) {
         fetch('/api/bot/filters', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(FL) })
             .then(function(r) { return r.json(); }).then(function(j) {
                 if (!j.ok) { document.getElementById('fMsg').textContent = '沒存成功：' + (j.error || ''); b.disabled = false; return; }
-                FL = j.filters; FL_DIRTY = false; renderFilters(); document.getElementById('fMsg').textContent = '✅ 已儲存'; loadState();
+                FL = j.filters; FL_DIRTY = false; renderFilters(); document.getElementById('fMsg').textContent = '✅ 已儲存'; loadState(); loadDir();
             }).catch(function() { document.getElementById('fMsg').textContent = '連線失敗，再按一次'; b.disabled = false; });
     }
 });
@@ -532,7 +540,50 @@ function fToggle(open) {
 document.getElementById('fHead').addEventListener('click', function() { fToggle(document.getElementById('fWrap').hidden); });
 try { if (localStorage.getItem('botSetOpen') === '1') fToggle(true); } catch (e) {}
 
-loadConfirm(); loadState(); loadFilters(); loadSizing();
+// ---- 方向規則（大開關、每個商品規則、今日偏見、被擋掉的訊號）
+var DR = null;
+var DMODES = [['global', '跟大開關'], ['long', '只做多'], ['short', '只做空'], ['both', '雙向']];
+function loadDir() {
+    api('/api/bot/dirrule').then(function(j) { if (j.ok) { DR = j; renderDir(); } })
+        .catch(function() { document.getElementById('dbody').innerHTML = '<div class="small">載入失敗，重新整理再試一次</div>'; });
+}
+function renderDir(msg) {
+    var d = DR;
+    var take = function(r) { return r.long && r.short ? '<b style="color:var(--gold)">多空都收</b>' : r.long ? '<b class="pos">只收多</b>' : r.short ? '<b class="neg">只收空</b>' : '—'; };
+    var h = '<div class="dbig"><button type="button" data-flip="0" class="' + (d.flip ? '' : 'on') + '">跟著偏見</button>' +
+        '<button type="button" data-flip="1" class="flip' + (d.flip ? ' on' : '') + '">今日換偏見</button></div>' +
+        '<div class="small" style="margin-top:6px;color:var(--gold)">' + (d.flip ? '今天已換偏見：明天早上 8:00 會自動變回「跟著偏見」' : '按「今日換偏見」只管今天，明天早上 8:00 自動變回來') + '</div>' +
+        '<table class="dtab" style="margin-top:8px"><thead><tr><th>商品</th><th>今日偏見</th><th>規則</th><th>今天會收</th></tr></thead><tbody>' +
+        d.rows.map(function(r) {
+            return '<tr><td><b>' + esc(r.name) + '</b>' + (r.stock ? '<span class="dtag">美股</span>' : '') + '</td>' +
+                '<td>' + (r.bias > 0 ? '🟢 多' : r.bias < 0 ? '🔴 空' : '<span class="small">抓不到</span>') + '</td>' +
+                '<td><select class="dsel" data-dname="' + esc(r.name) + '">' + DMODES.map(function(m) { return '<option value="' + m[0] + '"' + (r.mode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('') + '</select></td>' +
+                '<td>' + take(r) + '</td></tr>';
+        }).join('') + '</tbody></table>' +
+        '<div class="small" style="margin-top:6px">' + (msg || '改了馬上生效（商品清單在下面「要跳的訊號」新增／移除）') + '</div>' +
+        '<div class="fsec">最近被擋掉的訊號</div>' +
+        (d.blocked && d.blocked.length ? '<table class="dtab"><thead><tr><th>時間</th><th>訊號</th><th>原因</th></tr></thead><tbody>' + d.blocked.map(function(b) {
+            return '<tr><td>' + tm(b.t) + '</td><td>' + esc(b.name) + ' ' + (b.strat === 'lict' ? '獵豹' : '3+1') + ' ' + (b.dir === 'long' ? '<span class="pos">做多</span>' : '<span class="neg">做空</span>') + '</td><td class="small">' + esc(b.why) + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="small">還沒有被擋掉的訊號</div>');
+    document.getElementById('dbody').innerHTML = h;
+}
+function dirSave(body, msg) {
+    fetch('/api/bot/dirrule', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function(r) { return r.json(); }).then(function(j) { if (j.ok) { DR = j; renderDir('✅ ' + msg); } else renderDir('沒存成功：' + (j.error || '')); })
+        .catch(function() { renderDir('連線失敗，再試一次'); });
+}
+document.getElementById('dbody').addEventListener('click', function(ev) {
+    var b = ev.target.closest('button[data-flip]'); if (!b || !DR) return;
+    var on = b.getAttribute('data-flip') === '1'; if (on === DR.flip) return;
+    dirSave({ flip: on }, on ? '已換偏見（只到今天）' : '已改回跟著偏見');
+});
+document.getElementById('dbody').addEventListener('change', function(ev) {
+    var t = ev.target; if (!t.matches('select[data-dname]')) return;
+    var m = {}; m[t.getAttribute('data-dname')] = t.value;
+    dirSave({ modes: m }, t.getAttribute('data-dname') + ' 已改成「' + t.options[t.selectedIndex].text + '」');
+});
+
+loadConfirm(); loadState(); loadFilters(); loadSizing(); loadDir();
 
 setInterval(loadState, 30000);
 
