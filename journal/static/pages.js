@@ -301,7 +301,7 @@ function withMeta(base, role, note) {
   const m = {}; if (role) m.r = role; if (note) m.n = String(note).slice(0, 120);
   return Object.keys(m).length ? `${base}#xj=${JSON.stringify(m)}` : base;   // 伺服器每筆最多存 500 字，備註限 120 字
 }
-const tvChartUrl = (sym) => `https://www.tradingview.com/chart/?symbol=${encodeURIComponent('BINGX:' + String(sym || '').toUpperCase().replace(/[^A-Z0-9]/g, '') + '.P')}`;
+const tvChartUrl = (sym) => `https://tw.tradingview.com/chart/?symbol=${encodeURIComponent('BINGX:' + String(sym || '').toUpperCase().replace(/[^A-Z0-9]/g, '') + '.P')}`;
 const isTvUrl = (v) => /^https:\/\/([a-z0-9-]+\.)*tradingview\.com\//i.test(String(v || '').trim());
 
 function shotEditor(shots, tvLinks, onChange, ctx = {}) {
