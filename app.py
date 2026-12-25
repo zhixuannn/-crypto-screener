@@ -452,7 +452,7 @@ def process_liq_signals(symbol: str, signals: list, timeframe: str) -> dict:
 def process_lp_signals(symbol: str, signals: list) -> int:
     """
     網站自己跑的 3+1獵豹：記成紙上單（3+1→'w31'、獵豹→'wlp'），打技術分數，只統計勝率。
-    不發 Telegram、不送自動下單、不推播（手機推播的策略清單裡沒有這兩個）。
+    不發 Telegram、不送自動下單；手機推播照設定頁「手機通知」有勾的策略發。
     """
     found = 0
     tf = liepao_scan.TF
@@ -475,6 +475,7 @@ def process_lp_signals(symbol: str, signals: list) -> int:
         except Exception as e:
             logger.warning(f'[3+1獵豹 網站] {symbol} 盤面紀錄失敗: {e}')
         logger.info(f'[{tf_label(tf, s.strat)}] 新訊號: {symbol} {s.direction} @ {s.entry_price} SL {s.sl_price}')
+        _push_new(s.strat, symbol, s, tf, score)
     return found
 
 
@@ -888,6 +889,12 @@ def handle_ict_alert(symbol, timeframe, direction, entry, sl, tps, candle_time, 
         lines = [f'{title} {side}｜{name} {timeframe}', f'進場：{fmt(entry)}', f'止損：{fmt(sl)}（{risk_pct:.2f}%）']
         lines += [f'TP{i + 1}：{fmt(tp)}' for i, tp in enumerate(tps)]
         notifier.send_telegram_message('\n'.join(lines), share=True)
+        try:   # 手機推播（設定頁「手機通知」有勾這個策略的裝置）
+            sc = score.get('total') if isinstance(score, dict) else None
+            push.notify('new', strat, timeframe, sc, f'{tf_label(timeframe, strat)}｜{name} {side[2:]}' + (f'（{sc} 分）' if sc is not None else ''),
+                        f'進場 {_px(entry)}　止損 {_px(sl)}　TP1 {_px(tps[0])}')
+        except Exception as e:
+            logger.warning(f'[推播] 3+1 ICT 新訊號通知失敗: {e}')
     except Exception as e:
         logger.warning(f'[3+1 ICT 警報] 處理 {symbol} 失敗: {e}')
 
