@@ -28,6 +28,7 @@ import push
 import bot
 import stocks
 import data_sop
+import dirrule
 import json
 import hmac
 import re
@@ -852,6 +853,11 @@ def handle_ict_alert(symbol, timeframe, direction, entry, sl, tps, candle_time, 
             return
         if database.signal_already_recorded(symbol, direction, candle_time, strategy=strat, timeframe=timeframe):
             return
+        ok, why = dirrule.check(name, symbol, direction)   # 方向規則（大開關跟著偏見／今日換偏見、每個商品只做多…）
+        if not ok:
+            dirrule.log_block(name, strat, direction, why, candle_time)
+            logger.info(f'[方向規則] 擋掉 {name} {strat} {direction}：{why}')
+            return
         score = None
         try:   # 技術分數（XUAN 100 分：偏見、結構、4H 流動性、時段），只看技術、不含數據
             score = xuan_scoring.evaluate_xuan(symbol, direction, candle_time, timeframe)
@@ -1161,6 +1167,18 @@ def api_bot_filters():
     if request.method == 'PUT':
         return jsonify({'ok': True, 'filters': bot.set_filters(request.get_json(force=True, silent=True) or {})})
     return jsonify({'ok': True, 'filters': bot.filters()})
+
+
+@app.route('/api/bot/dirrule', methods=['GET', 'PUT'])
+def api_bot_dirrule():
+    """方向規則：大開關（跟著偏見／今日換偏見）、每個商品的規則、今日偏見、最近被擋掉的訊號。"""
+    g = _bot_guard()
+    if g:
+        return g
+    if request.method == 'PUT':
+        dirrule.save(request.get_json(force=True, silent=True) or {})
+    names = [x['name'] for x in bot.filters()['symbols']]
+    return jsonify({'ok': True, **dirrule.status(names)})
 
 
 @app.route('/api/bot/sizing', methods=['GET', 'PUT'])
