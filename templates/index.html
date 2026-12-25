@@ -884,8 +884,10 @@
                     <div class="set-block">
                         <h3>策略</h3>
                         <div class="chips">
-                            <label class="chip"><input type="checkbox" data-pstrat="xuan" checked>3+1</label>
-                            <label class="chip"><input type="checkbox" data-pstrat="liq" checked>流動性</label>
+                            <label class="chip"><input type="checkbox" data-pstrat="ict" checked>3+1 ICT</label>
+                            <label class="chip"><input type="checkbox" data-pstrat="lict" checked>流動性 TV</label>
+                            <label class="chip"><input type="checkbox" data-pstrat="w31" checked>3+1（全）</label>
+                            <label class="chip"><input type="checkbox" data-pstrat="wlp" checked>獵豹（全）</label>
                         </div>
                     </div>
                     <div class="set-block">
@@ -901,7 +903,7 @@
                             <input type="number" class="score-in" id="pushMinScore" min="0" max="100" step="1" value="0" inputmode="numeric">
                             <span class="set-hint">/ 100　填 0 ＝不限</span>
                         </div>
-                        <span class="set-hint">分數低於這個的 3+1 訊號不通知（流動性沒有分數，不受影響）</span>
+                        <span class="set-hint">分數低於這個的 3+1 ICT／3+1（全）訊號不通知（流動性、獵豹沒有分數，不受影響）</span>
                         <div class="chips" style="margin-top:8px">
                             <label class="chip"><input type="radio" name="pushSmode" value="orig" checked>看原本分數</label>
                             <label class="chip"><input type="radio" name="pushSmode" value="mix">看含數據分數（測試）</label>
@@ -1129,7 +1131,9 @@
             box.querySelector('[data-pref="new"]').checked = !!p['new'];
             box.querySelector('[data-pref="close"]').checked = !!p['close'];
             var s = box.querySelectorAll('input[data-pstrat]');
-            for (var i = 0; i < s.length; i++) s[i].checked = (p.strategies || []).indexOf(s[i].getAttribute('data-pstrat')) >= 0;
+            var ps = (p.strategies || []).filter(function(x) { return ['ict', 'lict', 'w31', 'wlp'].indexOf(x) >= 0; });
+            if (!ps.length) ps = ['ict', 'lict', 'w31', 'wlp'];   // 舊設定（只有 3+1／流動性）→ 四個都勾
+            for (var i = 0; i < s.length; i++) s[i].checked = ps.indexOf(s[i].getAttribute('data-pstrat')) >= 0;
             var t = box.querySelectorAll('input[data-tfp]');
             for (var j = 0; j < t.length; j++) t[j].checked = (p.timeframes || []).indexOf(t[j].getAttribute('data-tfp')) >= 0;
             document.getElementById('pushMinScore').value = p.min_score || 0;
@@ -1246,7 +1250,7 @@
         });
         // 3+1 沒勾的時候，分數門檻反灰
         document.getElementById('pushPrefsBox').addEventListener('change', function() {
-            var xuan = document.querySelector('#pushPrefsBox [data-pstrat="xuan"]').checked;
+            var xuan = document.querySelector('#pushPrefsBox [data-pstrat="ict"]').checked || document.querySelector('#pushPrefsBox [data-pstrat="w31"]').checked;
             document.getElementById('pushMinScore').closest('.set-block').classList.toggle('push-dim', !xuan);
         });
 
