@@ -1265,7 +1265,7 @@
 
         function tvLinkHtml(fullSymbol) {
             var tvSymbol = symbolToTv(fullSymbol);
-            var url = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(tvSymbol);
+            var url = 'https://tw.tradingview.com/chart/?symbol=' + encodeURIComponent(tvSymbol);
             return '<a class="tv-link" href="' + url + '" target="_blank" rel="noopener">開啟 TV</a> ' + cgLinkHtml(fullSymbol);
         }
 
@@ -1679,7 +1679,7 @@
                        (r[2] ? '<div style="font-family:inherit;font-size:12px;color:var(--text-dim);margin-top:2px;white-space:normal">' + escapeHtml(r[2]) + '</div>' : '') + '</td></tr>';
             }).join('') + '</tbody></table>';
             var tvIv = { '1m': '1', '5m': '5', '15m': '15', '30m': '30', '1h': '60', '4h': '240' }[sig.timeframe || '5m'] || '5';
-            var tvHref = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(symbolToTv(sig.symbol)) + '&interval=' + tvIv;
+            var tvHref = 'https://tw.tradingview.com/chart/?symbol=' + encodeURIComponent(symbolToTv(sig.symbol)) + '&interval=' + tvIv;
             box.innerHTML = '<div class="snap-head"><b>' + escapeHtml(dispSym(sig.symbol)) + '　<span class="sc-tf mono">' + escapeHtml(sig.timeframe || '5m') + '</span>　' + dirText + '</b>' +
                 '<span style="display:flex;gap:8px;align-items:center"><a class="tv-link" href="' + tvHref + '" target="_blank" rel="noopener">開啟 TV</a>' +
                 '<button class="snap-close" type="button" aria-label="關閉">✕</button></span></div>' +
@@ -3122,7 +3122,7 @@
                 '<div class="tile"><div class="t-label">偏見完成了沒</div><div class="t-val" style="font-size:13px;">多：' + escapeHtml((r.pending || {}).long || '-') + '<br>空：' + escapeHtml((r.pending || {}).short || '-') + '</div></div>' +
                 '<div class="tile"><div class="t-label">4H 流動性獵取</div><div class="t-val" style="font-size:13px;">多：' + escapeHtml((r.sweep || {}).long || '-') + '<br>空：' + escapeHtml((r.sweep || {}).short || '-') + '</div></div>' +
                 '</div>';
-            var tvUrl = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(r.tv_symbol);
+            var tvUrl = 'https://tw.tradingview.com/chart/?symbol=' + encodeURIComponent(r.tv_symbol);
             box.innerHTML =
                 '<div class="lk-head">' +
                     '<div class="lk-title"><span class="lk-sym">' + escapeHtml(r.base) + '</span>' +
