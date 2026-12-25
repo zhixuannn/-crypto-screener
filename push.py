@@ -2,7 +2,7 @@
 手機推播通知（Web Push）：網站關掉也收得到，像 App 一樣。
 
 - 每台手機／電腦在「設定」頁開通知時，瀏覽器會給一組「訂閱」，連同它自己選的條件存起來：
-    要不要收新訊號、要不要收止盈／止損、哪些策略（3+1／流動性）、哪些週期（5m／15m）、3+1 最低分數
+    要不要收新訊號、要不要收止盈／止損、哪些策略（3+1 ICT／流動性 TV／3+1（全）／獵豹（全））、哪些週期（5m／15m）、3+1 最低分數
 - 訂閱和推播用的金鑰（VAPID）都存在 Supabase（screener_records），重新部署也不會不見；
   沒設定 Supabase 時只存在記憶體，重開就要重新開通知。
 - 有新訊號或打到止盈止損時，在背景發給條件符合的裝置；裝置已經取消（回 404/410）就自動刪掉那筆訂閱。
@@ -29,7 +29,9 @@ _keys = None          # {'public': base64url, 'private_pem': str}
 _loaded = False
 _pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix='push')
 
-DEFAULT_PREFS = {'new': True, 'close': True, 'strategies': ['xuan', 'liq'], 'timeframes': ['5m', '15m'], 'min_score': 0,
+STRATS = ('ict', 'lict', 'w31', 'wlp')   # 可以選的策略（舊的 xuan／liq 不再推播）
+SCORED = ('xuan', 'ict', 'w31')          # 有 3+1 技術分數的策略（最低分數只管這些）
+DEFAULT_PREFS = {'new': True, 'close': True, 'strategies': list(STRATS), 'timeframes': ['5m', '15m'], 'min_score': 0,
                  'score_mode': 'orig'}   # score_mode：最低分數看 orig 原本分數、mix 分數含數據（測試）
 
 
@@ -108,10 +110,16 @@ def _uid(endpoint: str) -> str:
     return hashlib.sha256(endpoint.encode()).hexdigest()[:32]
 
 
+def _strats(lst):
+    """只留新的四個策略；舊設定（只有 xuan／liq）一律當成四個都收。"""
+    lst = [s for s in (lst or []) if s in STRATS]
+    return lst or list(STRATS)
+
+
 def _clean_prefs(p) -> dict:
     p = p or {}
     # 沒給的欄位用預設值（全部都收）
-    strategies = [s for s in p.get('strategies', DEFAULT_PREFS['strategies']) or [] if s in ('xuan', 'liq')]
+    strategies = _strats(p.get('strategies', DEFAULT_PREFS['strategies']))
     timeframes = [t for t in p.get('timeframes', DEFAULT_PREFS['timeframes']) or [] if t in ('5m', '15m')]
     try:
         min_score = max(0, min(100, int(p.get('min_score') or 0)))
@@ -186,15 +194,15 @@ def _match(prefs, event, strategy, timeframe, score, score_mix=None, phase=None)
     """phase：新訊號分兩次發——'orig' 剛偵測到（只發給看原本分數的人）、'mix' 數據抓完（只發給看含數據分數的人）。"""
     if not prefs.get(event):
         return False
-    if strategy not in prefs.get('strategies', []):
+    if strategy not in _strats(prefs.get('strategies')):
         return False
     if (timeframe or '5m') not in prefs.get('timeframes', []):
         return False
     mode = prefs.get('score_mode') or 'orig'
     if strategy == 'xuan' and phase and phase != mode:
         return False
-    if strategy == 'xuan' and prefs.get('min_score'):
-        sc = score_mix if mode == 'mix' else score
+    if strategy in SCORED and prefs.get('min_score'):
+        sc = score_mix if (mode == 'mix' and strategy == 'xuan') else score
         if sc is None or sc < prefs['min_score']:
             return False
     return True
