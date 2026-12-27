@@ -23,6 +23,7 @@ OKX 沒上架的幣回傳 {'ok': False, 'error': ...}。
 
 import logging
 import math
+import os
 import threading
 import time
 
@@ -160,13 +161,123 @@ def fetch_binance(base: str) -> dict:
     return out
 
 
-def fetch(base: str) -> dict:
-    """先抓幣安；幣安沒有這個幣、或連不上，就改抓 OKX。"""
+# ---------------- Coinalyze（幫我們抓好的幣安數據；Render 的 IP 直接連幣安常被封鎖）
+CZ = 'https://api.coinalyze.net/v1'
+CZ_KEY = os.environ.get('COINALYZE_API_KEY', '').strip()
+_cz_lock = threading.Lock()
+_cz_block = [0.0, '']          # 暫停到幾點、原因（429 照 Retry-After 等；金鑰錯就停 1 小時）
+_cz_mk = {'t': 0, 'fut': {}, 'spot': {}}   # 幣安市場清單：交易所代號 → Coinalyze 代號
+
+
+def _cz_get(path, params):
+    if not CZ_KEY:
+        raise RuntimeError('沒有設定 COINALYZE_API_KEY')
+    with _cz_lock:
+        if time.time() < _cz_block[0]:
+            raise RuntimeError(f'Coinalyze 暫停中：{_cz_block[1]}')
+    r = _session.get(CZ + path, params=params, headers={'api_key': CZ_KEY}, timeout=10)
+    if r.status_code == 429:
+        try:
+            ra = int(r.headers.get('Retry-After') or 0)
+        except ValueError:
+            ra = 0
+        with _cz_lock:
+            _cz_block[0], _cz_block[1] = time.time() + max(ra, 5), '429 次數用完'
+        raise RuntimeError('Coinalyze 429 次數用完')
+    if r.status_code == 401:
+        with _cz_lock:
+            _cz_block[0], _cz_block[1] = time.time() + 3600, '401 金鑰錯誤'
+        raise RuntimeError('Coinalyze 401 金鑰錯誤或沒填')
+    if r.status_code != 200:
+        raise RuntimeError(f'Coinalyze HTTP {r.status_code}')
+    return r.json()
+
+
+def _cz_markets():
+    """幣安的永續合約、現貨在 Coinalyze 叫什麼（半天更新一次）。"""
+    if time.time() - _cz_mk['t'] < 12 * 3600 and _cz_mk['fut']:
+        return _cz_mk
+    codes = {(x.get('name') or '').lower(): x.get('code') for x in _cz_get('/exchanges', {})}
+    bn = codes.get('binance')
+    if not bn:
+        raise RuntimeError('Coinalyze 交易所清單裡找不到 Binance')
+    fut = {m['symbol_on_exchange'].upper(): m['symbol'] for m in _cz_get('/future-markets', {})
+           if m.get('exchange') == bn and m.get('is_perpetual') and m.get('symbol_on_exchange')}
+    spot = {}
     try:
-        return fetch_binance(base)
+        spot = {m['symbol_on_exchange'].upper(): m['symbol'] for m in _cz_get('/spot-markets', {})
+                if m.get('exchange') == bn and m.get('symbol_on_exchange')}
     except Exception as e:
-        err = f'{type(e).__name__}: {e}'[:160]
-        logger.info(f'[數據分析] {base} 幣安抓不到，改用 OKX: {err}')
+        logger.info(f'[數據分析] Coinalyze 現貨清單抓不到: {e}')
+    _cz_mk.update(t=time.time(), fut=fut, spot=spot)
+    return _cz_mk
+
+
+def _cz_hist(path, sym, extra=None):
+    cut = int(time.time() * 1000) // BAR_MS * BAR_MS
+    p = {'symbols': sym, 'interval': '15min', 'from': cut // 1000 - (BARS + 2) * 900, 'to': cut // 1000 - 1}
+    p.update(extra or {})
+    rows = _cz_get(path, p) or []
+    hist = rows[0].get('history') if rows else []
+    return [h for h in (hist or []) if int(h['t']) * 1000 < cut]
+
+
+def fetch_coinalyze(base: str) -> dict:
+    """幣安 15 分鐘數據（經 Coinalyze），格式跟 OKX 版一樣。"""
+    mk = _cz_markets()
+    plain, m0 = okx_base(base)
+    sym = mult = None
+    for name, m in ((base + 'USDT', 1), (plain + 'USDT', m0), ('1000' + plain + 'USDT', m0 / 1000)):
+        if name in mk['fut']:
+            sym, mult = mk['fut'][name], m
+            break
+    if not sym:
+        raise LookupError(f'{base} 幣安沒有合約')
+    out = {'inst': sym, 'src': 'binance'}
+    k = _cz_hist('/ohlcv-history', sym)
+    out['candles'] = [[int(h['t']) * 1000, _f(h['o']) * mult, _f(h['h']) * mult, _f(h['l']) * mult, _f(h['c']) * mult] for h in k]
+    out['taker'] = {int(h['t']) * 1000: 2 * (_f(h.get('bv')) or 0) - (_f(h.get('v')) or 0) for h in k if h.get('bv') is not None}
+    oi = _cz_hist('/open-interest-history', sym, {'convert_to_usd': 'true'})
+    out['oi'] = {int(h['t']) * 1000: _f(h.get('c')) for h in oi}
+    try:
+        ls = _cz_hist('/long-short-ratio-history', sym)
+        out['ls'] = {int(h['t']) * 1000: _f(h.get('r')) for h in ls}
+    except Exception as e:
+        logger.info(f'[數據分析] {base} Coinalyze 多空比抓不到: {e}')
+        out['ls'] = {}
+    out['spot'] = {}
+    ss = mk['spot'].get(plain + 'USDT')
+    if ss:
+        try:
+            sp = _cz_hist('/ohlcv-history', ss)
+            out['spot'] = {int(h['t']) * 1000: 2 * (_f(h.get('bv')) or 0) - (_f(h.get('v')) or 0) for h in sp if h.get('bv') is not None}
+        except Exception as e:
+            logger.info(f'[數據分析] {base} Coinalyze 現貨 CVD 抓不到: {e}')
+    try:
+        fr = _cz_get('/funding-rate', {'symbols': sym})
+        v = _f(fr[0].get('value')) if fr else None
+        out['funding'] = v / 100 if v is not None else None   # Coinalyze 給的是 %，換成小數（0.01% → 0.0001）
+    except Exception:
+        out['funding'] = None
+    return out
+
+
+def fetch(base: str) -> dict:
+    """幣安數據：先走 Coinalyze，不行再直接連幣安；都不行就改抓 OKX。"""
+    errs = []
+    for name, fn in (('coinalyze', fetch_coinalyze), ('binance', fetch_binance)):
+        if name == 'coinalyze' and not CZ_KEY:
+            continue
+        try:
+            out = fn(base)
+            if len(out.get('candles') or []) >= 20:
+                out['via'] = name
+                return out
+            errs.append(f'{name}: 資料不足')
+        except Exception as e:
+            errs.append(f'{name}: {type(e).__name__}: {e}'[:160])
+    err = '｜'.join(errs)
+    logger.info(f'[數據分析] {base} 幣安數據抓不到，改用 OKX: {err}')
     out = fetch_okx(base)
     out['bn_err'] = err
     return out
@@ -419,6 +530,8 @@ def analyze(base: str, raw: dict = None) -> dict:
     }
     if raw.get('bn_err'):
         res['bn_err'] = raw['bn_err']   # 幣安為什麼沒抓到（查問題用）
+    if raw.get('via'):
+        res['via'] = raw['via']         # 幣安數據是從哪裡拿的（coinalyze／binance）
     res.update(score_votes(res))
     res['text'] = explain(res)
     return res
