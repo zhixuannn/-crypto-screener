@@ -425,6 +425,7 @@ def set_data_sop(signal_id: int, analysis: dict):
         t = analysis.get('text') or {}
         brief = {'b': analysis.get('bias'), 'st': analysis.get('strength'), 'p': analysis.get('score'),
                  'h': t.get('head'), 's': t.get('short'), 'sc': analysis.get('spot_confirm'), 'rv': analysis.get('rule'),
+                 'fl': analysis.get('flags'),
                  'v': [[v.get('k'), v.get('name'), v.get('pts'), v.get('st') or '', v.get('why') or ''] for v in analysis.get('votes') or []]}
     elif analysis:
         brief = {'b': None, 'h': '數據無資料', 's': [analysis.get('error') or '抓不到'], 'na': True}
@@ -673,8 +674,8 @@ def mix_for_row(r):
         detail = json.loads(r['score_detail']) if r['score_detail'] else []
         a = json.loads(r['data_sop']) if r['data_sop'] else None
         ok = bool(a and a.get('ok'))
-        votes = data_sop.score_votes(a)['votes'] if ok else []
-        return data_sop.mix_score(r['total_score'], r['score_max'], detail, votes, r['direction'], ok)
+        sv = data_sop.score_votes(a) if ok else {}
+        return data_sop.mix_score(r['total_score'], r['score_max'], detail, sv.get('votes') or [], r['direction'], ok, sv.get('flags'))
     except Exception:
         return None
 
