@@ -608,12 +608,10 @@
             </div>
 
             <div class="section-head first">
-                <span class="sh-left" id="sigTitle">XUAN 3+1 訊號</span>
+                <span class="sh-left" id="sigTitle">3+1 ICT 訊號（TradingView）</span>
                 <span class="sh-right">
                     <span class="tf-bar list-tf strat-bar">
-                        <button class="strat-btn active" data-strat="xuan">3+1</button>
-                        <button class="strat-btn" data-strat="liq">流動性</button>
-                        <button class="strat-btn" data-strat="ict">3+1 ICT</button>
+                        <button class="strat-btn active" data-strat="ict">3+1 ICT</button>
                         <button class="strat-btn" data-strat="lict">流動性 TV</button>
                         <button class="strat-btn" data-strat="w31">3+1（全）</button>
                         <button class="strat-btn" data-strat="wlp">獵豹（全）</button>
@@ -671,9 +669,7 @@
 
             <div class="tf-bar">
                 <span>策略</span>
-                <button class="strat-btn active" data-strat="xuan">3+1</button>
-                <button class="strat-btn" data-strat="liq">流動性</button>
-                <button class="strat-btn" data-strat="ict">3+1 ICT</button>
+                <button class="strat-btn active" data-strat="ict">3+1 ICT</button>
                 <button class="strat-btn" data-strat="lict">流動性 TV</button>
                 <button class="strat-btn" data-strat="w31">3+1（全）</button>
                 <button class="strat-btn" data-strat="wlp">獵豹（全）</button>
@@ -1310,7 +1306,7 @@
         var scoreMode = 'orig';
         try { scoreMode = localStorage.getItem('xuanScoreMode') === 'mix' ? 'mix' : 'orig'; } catch (e) {}
         function isTvStrat(s) { return s && (s.strategy === 'ict' || s.strategy === 'lict' || s.strategy === 'w31' || s.strategy === 'wlp'); }   // TV 訊號只看技術分數，不看數據
-        function useMix(s) { return scoreMode === 'mix' && s && s.mix && s.strategy !== 'liq' && !isTvStrat(s); }
+        function useMix(s) { return scoreMode === 'mix' && s && s.mix && s.strategy !== 'liq'; }
         function mixChipsHtml(m) {
             var sg = function(p) { return (p > 0 ? '+' : '') + p; };
             var html = '<div class="chip-row"><span class="chip dsep">3+1</span>';
@@ -1384,7 +1380,7 @@
         }
         function dsBriefHtml(s) {
             var b = s.data_brief;
-            if (!b || isTvStrat(s)) return '';
+            if (!b || (b.na && /美股/.test((b.s || [])[0] || ''))) return '';   // 美股／指數本來就沒有合約數據，不顯示
             var rel = dsRel(b.b, s.direction, b.na);
             var lines = (b.s || []).map(function(x) { return escapeHtml(x); }).join('<br>');
             return '<div class="ds-box ' + rel + '"><div class="ds-h">' + escapeHtml(dsHead(rel, b)) + (b.sc ? '　<small>現貨確認</small>' : '') + '</div>' + lines +
@@ -1392,7 +1388,7 @@
         }
         function dsChipHtml(s) {
             var b = s.data_brief;
-            if (!b || isTvStrat(s)) return '';
+            if (!b || (b.na && /美股/.test((b.s || [])[0] || ''))) return '';   // 美股／指數本來就沒有合約數據，不顯示
             var rel = dsRel(b.b, s.direction, b.na);
             var word = { sup: '數據 ✓', opp: '數據 ✗', none: '數據 —', na: '數據 ?' }[rel] + (b.st === 'strong' && (rel === 'sup' || rel === 'opp') ? '強' : '');
             return '<button type="button" class="ds-chip ' + rel + '" data-ds="' + s.id + '" title="' + escapeHtml(dsHead(rel, b)) + '">' + word + '</button>';
@@ -1455,7 +1451,7 @@
             }).join('');
             return '<div class="ds-full"><h3>' + escapeHtml(title || '數據分析') + '<small>15 分鐘｜' + hhmm + '</small></h3>' + banner + tbl +
                    (steps ? '<details class="ds-det"><summary>看詳細說明</summary>' + steps + '</details>' : '') +
-                   '<div class="ds-foot">固定規則自動判讀，不是投資建議</div></div>';
+                   '<div class="ds-foot">資料來源：' + (a.source === 'binance' ? '幣安' : 'OKX') + ' 15 分鐘・固定規則自動判讀，不是投資建議</div></div>';
         }
         function openDataSop(id) {
             var m = document.createElement('div');
@@ -2300,7 +2296,7 @@
         var anState = { f: {}, group: '', meta: null, hist: [], timer: null, inited: false, last: null };
         var AN_DEFS = [
             { sec: '基本' },
-            { k: 'strategy', l: '策略', o: [['xuan', '3+1'], ['liq', '流動性'], ['ict', '3+1 ICT'], ['lict', '流動性 TV'], ['w31', '3+1（全）'], ['wlp', '獵豹（全）']] },
+            { k: 'strategy', l: '策略', o: [['ict', '3+1 ICT'], ['lict', '流動性 TV'], ['w31', '3+1（全）'], ['wlp', '獵豹（全）']] },
             { k: 'tf', l: '週期', o: [['5m', '5m'], ['15m', '15m']] },
             { k: 'dir', l: '方向', o: [['long', '做多'], ['short', '做空']] },
             { k: 'result', l: '結果', o: [['loss', '❌ 只看虧損（止損）'], ['win', '✅ 只看獲利（止盈）']] },
@@ -3190,7 +3186,7 @@
         // 週期按鈕：訊號列表（5m／15m）跟統計頁連動；統計頁多一個「全部」，點它只影響統計
         var currentTf = '5m';
         var listTf = '5m';
-        var currentStrat = 'xuan';   // 'xuan'＝3+1、'liq'＝流動性、'ict'＝3+1 ICT（TradingView 警報）；總覽和統計連動
+        var currentStrat = 'ict';   // 'xuan'＝3+1、'liq'＝流動性、'ict'＝3+1 ICT（TradingView 警報）；總覽和統計連動
         function buildQueryString() {
             return buildRangeQuery() + (currentTf !== 'all' ? '&tf=' + currentTf : '') + (currentStrat !== 'xuan' ? '&strat=' + currentStrat : '');
         }
