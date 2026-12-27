@@ -60,9 +60,16 @@ def _get(path: str, params: dict):
         logger.warning(f'[幣安] {_blocked_reason}，暫停 {BLOCK_COOLDOWN_SEC} 秒')
         raise DataSourceUnavailable(_blocked_reason)
     if resp.status_code == 429 or resp.status_code == 418:
+        # 照幣安說的 Retry-After 等；418＝這個 IP 被暫時封鎖，至少停 10 分鐘（一直戳會封更久）
+        try:
+            ra = int(resp.headers.get('Retry-After') or 0)
+        except ValueError:
+            ra = 0
+        wait = min(max(ra, 600 if resp.status_code == 418 else 60), 86400)
         with _lock:
-            _blocked_until = time.time() + 60
-            _blocked_reason = f'HTTP {resp.status_code} (被限速)'
+            _blocked_until = time.time() + wait
+            _blocked_reason = f'HTTP {resp.status_code} (被限速，{wait // 60} 分鐘後再試)'
+        logger.warning(f'[幣安] {_blocked_reason}')
         raise DataSourceUnavailable(_blocked_reason)
     if resp.status_code == 400:
         raise SymbolNotFound(resp.text[:100])
