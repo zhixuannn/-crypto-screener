@@ -1386,7 +1386,8 @@
             var fl = b.fl || {};
             var lines = (b.s || []).map(function(x) { return escapeHtml(x); })
                 .concat(fl.oi_drain ? ['⚠ 持倉量下降＋價格下跌：錢在離場，多空都難做'] : [])
-                .concat(fl.cvd_flat ? ['⚠ CVD 沒有方向'] : []).join('<br>');
+                .concat(fl.cvd_flat ? ['⚠ CVD 沒有方向'] : [])
+                .concat(fl.fund_neg && s.direction === 'short' ? ['⚠ 資金費率連續負的：空頭擁擠，做空小心被軋'] : []).join('<br>');
             return '<div class="ds-box ' + rel + '"><div class="ds-h">' + escapeHtml(dsHead(rel, b)) + (b.sc ? '　<small>現貨確認</small>' : '') + '</div>' + lines +
                    (b.na ? '' : '<br><button type="button" class="ds-more" data-ds="' + s.id + '">看完整分析 ›</button>') + '</div>';
         }
@@ -1455,6 +1456,13 @@
             }).join('');
             return '<div class="ds-full"><h3>' + escapeHtml(title || '數據分析') + '<small>15 分鐘｜' + hhmm + '</small></h3>' + banner + tbl +
                    (steps ? '<details class="ds-det"><summary>看詳細說明</summary>' + steps + '</details>' : '') +
+                   (function() {   // 只記錄、不算分的數據（12/28 起）
+                       var x = [];
+                       if (a.ls_pct != null) x.push('多空比在 7 天裡的位置：' + Math.round(a.ls_pct * 100) + '%（0＝最低、100＝最高）');
+                       if (a.funding_hist && a.funding_hist.length) x.push('最近幾次資金費率：' + a.funding_hist.map(function(v) { return (v * 100).toFixed(4) + '%'; }).join('、'));
+                       if (a.liq && a.liq['1h']) x.push('最近 1 小時爆倉：多單 $' + Math.round(a.liq['1h'][0]).toLocaleString() + '、空單 $' + Math.round(a.liq['1h'][1]).toLocaleString());
+                       return x.length ? '<div class="ds-foot">' + x.map(escapeHtml).join('<br>') + '</div>' : '';
+                   })() +
                    '<div class="ds-foot">資料來源：' + (a.source === 'binance' ? '幣安' : 'OKX') + ' 15 分鐘・固定規則自動判讀，不是投資建議</div></div>';
         }
         function openDataSop(id) {
@@ -2331,6 +2339,10 @@
             { k: 'cvd_trend', l: 'CVD 趨勢', o: [['up_ok', '同步上漲'], ['down_ok', '同步下跌'], ['up_weak', '價漲 CVD 沒跟'], ['down_weak', '價跌 CVD 沒跟'], ['flat_sell_absorb', '橫盤賣單被吸收'], ['flat_buy_absorb', '橫盤買單被吸收'], ['none', '沒方向']] },
             { k: 'ls', l: '多空比', o: [['with', '對訊號有利'], ['against', '不利'], ['neutral', '中性']] },
             { k: 'funding', l: '資金費率', o: [['pos', '正'], ['neg', '負']] },
+            { k: 'fund_neg', l: '費率連續負', o: [['yes', '是'], ['no', '否']] },
+            { k: 'ls_pos', l: '多空比位置', o: [['same', '散戶擠同邊'], ['other', '散戶擠對面'], ['mid', '中間']] },
+            { k: 'liq_dom', l: '1H 爆倉', o: [['same', '同方向爆多'], ['other', '反方向爆多'], ['even', '差不多']] },
+            { k: 'who', l: '誰在加倉', o: [['up_short_add', '空頭加碼'], ['up_long_chase', '多頭在追'], ['up_normal', '價漲OI增'], ['down_dip_buyers', '散戶抄底'], ['down_other', '價跌OI增'], ['none', '沒加倉']] },
             { k: 'quad4h', l: '4H 象限', o: [['Q1', 'Q1'], ['Q2', 'Q2'], ['Q3', 'Q3'], ['Q4', 'Q4']] },
             { k: 'zone4h', l: '主力建倉區', b: [[true, '在'], [false, '不在']] }
         ];
@@ -2338,7 +2350,7 @@
         var AN_WARN = { done: '偏見已完成', daily: '日線偏見逆勢', h4last: '4H 最後 1 小時', other: '其他' };
         var AN_GROUPS = [['', '不分組'], ['dir', '做多／做空'], ['tf', '週期'], ['strategy', '策略'], ['symbol', '幣種'], ['sess', '時段'], ['weekday', '星期'], ['hour', '幾點'],
             ['score_bucket', '分數區間'], ['score_mix_bucket', '分數含數據區間'], ['lights', '紅綠燈燈數'], ['retest', '回採／突破當根'], ['has_warn', '有沒有警示'], ['warn_n', '警示數量'], ['warn_combo', '警示種類'], ['bias_d', '日線偏見'], ['bias_6h', '6H 偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
-            ['data_rel', '數據跟訊號'], ['data_strength', '數據強弱'], ['oi', 'OI'], ['cvd', 'CVD 背離'], ['cvd_trend', 'CVD 趨勢'], ['ls', '多空比'], ['funding', '資金費率'], ['quad4h', '4H 象限'], ['zone4h', '主力建倉區']];
+            ['data_rel', '數據跟訊號'], ['data_strength', '數據強弱'], ['oi', 'OI'], ['cvd', 'CVD 背離'], ['cvd_trend', 'CVD 趨勢'], ['ls', '多空比'], ['funding', '資金費率'], ['quad4h', '4H 象限'], ['zone4h', '主力建倉區'], ['fund_neg', '費率連續負'], ['ls_pos', '多空比位置'], ['liq_dom', '1H 爆倉'], ['who', '誰在加倉']];
         function anInit() {
             if (anState.inited || !document.getElementById('anCard')) return;
             anState.inited = true;
