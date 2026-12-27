@@ -1296,6 +1296,7 @@
             var html = '<div class="chip-row">';
             for (var i = 0; i < detail.length; i++) {
                 var d = detail[i];
+                if (!d.m) continue;   // 只記錄、不給分的項目（6H／4H／1H 偏見）不顯示
                 var cls = d.s >= d.m ? 'full' : (d.s > 0 ? 'part' : '');
                 html += '<span class="chip ' + cls + '" title="' + escapeHtml(d.n || '') + '">' + escapeHtml(d.l) + ' ' + d.s + '/' + d.m + '</span>';
             }
@@ -1322,7 +1323,7 @@
                        '<div class="score-ring ' + scoreClass(m.total, 100) + '"><svg viewBox="0 0 60 60"><circle class="track" cx="30" cy="30" r="24" fill="none" stroke-width="6"></circle>' +
                        '<circle class="bar" cx="30" cy="30" r="24" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + dash + ' ' + C.toFixed(1) + '"></circle></svg>' +
                        '<div class="num">' + m.total + '<small>/100</small></div></div>' +
-                       '<div class="score-detail">3+1 <b>' + m.base_part + '</b>/65　數據 <b>' + m.data_part + '</b>/35<br><span class="mix-old">含數據（測試）・原本 ' + s.total_score + ' 分</span></div>' +
+                       '<div class="score-detail">3+1 <b>' + m.base_part + '</b>/80　數據 <b>' + m.data_part + '</b>/20<br><span class="mix-old">含數據（測試）・原本 ' + s.total_score + ' 分</span></div>' +
                    '</div>' + mixChipsHtml(m);
         }
 
@@ -1382,7 +1383,10 @@
             var b = s.data_brief;
             if (!b || (b.na && /美股/.test((b.s || [])[0] || ''))) return '';   // 美股／指數本來就沒有合約數據，不顯示
             var rel = dsRel(b.b, s.direction, b.na);
-            var lines = (b.s || []).map(function(x) { return escapeHtml(x); }).join('<br>');
+            var fl = b.fl || {};
+            var lines = (b.s || []).map(function(x) { return escapeHtml(x); })
+                .concat(fl.oi_drain ? ['⚠ 持倉量下降＋價格下跌：錢在離場，多空都難做'] : [])
+                .concat(fl.cvd_flat ? ['⚠ CVD 沒有方向'] : []).join('<br>');
             return '<div class="ds-box ' + rel + '"><div class="ds-h">' + escapeHtml(dsHead(rel, b)) + (b.sc ? '　<small>現貨確認</small>' : '') + '</div>' + lines +
                    (b.na ? '' : '<br><button type="button" class="ds-more" data-ds="' + s.id + '">看完整分析 ›</button>') + '</div>';
         }
@@ -2316,6 +2320,7 @@
             { k: 'warn', l: '種類', tri: [['done', '偏見已完成'], ['daily', '日線偏見逆勢'], ['h4last', '4H 最後 1 小時'], ['other', '其他']] },
             { k: 'warn_n', l: '警示數量', range: [0, 3] },
             { k: 'bias_d', l: '日線偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
+            { k: 'bias_6h', l: '6H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
             { k: 'bias_4h', l: '4H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
             { k: 'bias_1h', l: '1H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
             { sec: '數據面' },
@@ -2332,7 +2337,7 @@
         var AN_WARN_S = { done: '偏見完成', daily: '日線逆勢', h4last: '4H末段', other: '其他' };
         var AN_WARN = { done: '偏見已完成', daily: '日線偏見逆勢', h4last: '4H 最後 1 小時', other: '其他' };
         var AN_GROUPS = [['', '不分組'], ['dir', '做多／做空'], ['tf', '週期'], ['strategy', '策略'], ['symbol', '幣種'], ['sess', '時段'], ['weekday', '星期'], ['hour', '幾點'],
-            ['score_bucket', '分數區間'], ['score_mix_bucket', '分數含數據區間'], ['lights', '紅綠燈燈數'], ['retest', '回採／突破當根'], ['has_warn', '有沒有警示'], ['warn_n', '警示數量'], ['warn_combo', '警示種類'], ['bias_d', '日線偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
+            ['score_bucket', '分數區間'], ['score_mix_bucket', '分數含數據區間'], ['lights', '紅綠燈燈數'], ['retest', '回採／突破當根'], ['has_warn', '有沒有警示'], ['warn_n', '警示數量'], ['warn_combo', '警示種類'], ['bias_d', '日線偏見'], ['bias_6h', '6H 偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
             ['data_rel', '數據跟訊號'], ['data_strength', '數據強弱'], ['oi', 'OI'], ['cvd', 'CVD 背離'], ['cvd_trend', 'CVD 趨勢'], ['ls', '多空比'], ['funding', '資金費率'], ['quad4h', '4H 象限'], ['zone4h', '主力建倉區']];
         function anInit() {
             if (anState.inited || !document.getElementById('anCard')) return;
