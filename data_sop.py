@@ -48,6 +48,7 @@ PX_FLAT = 0.2               # 價格 1 小時變化在 ±0.2% 內算沒動
 LS_TOL = 0.01               # 多空比變化 1% 內算持平
 ZONE_OI, ZONE_PX = 3.0, 1.0 # 主力建倉區預設：OI 漲 ≥3%、價格變化在 ±1% 內
 FUND_HOT = 0.0005           # 資金費率超過 ±0.05% 算太極端
+LS_HIST_BARS = 96 * 7       # 多空比抓 7 天（15 分鐘一根），看現在在自己歷史的哪個位置
 STRONG = 2                  # 總分絕對值 ≥ 2 算強（OI 不投票之後票變少）
 TR_PX_MOVE, TR_PX_FLAT = 0.5, 0.3   # CVD 趨勢確認：4 小時價格漲跌 ≥0.5% 算有動、±0.3% 內算橫盤
 TR_CVD_SIG = 0.25           # CVD 4 小時變化 ≥ 最近 12 小時波動範圍的 25% 才算「有跟上／有大動」
@@ -141,7 +142,7 @@ def fetch_binance(base: str) -> dict:
     oi = binance_data._get('/futures/data/openInterestHist', {'symbol': sym, 'period': '15m', 'limit': BARS + 1})
     out['oi'] = {int(r['timestamp']): _f(r.get('sumOpenInterestValue')) for r in oi if int(r['timestamp']) < cut}
     try:
-        ls = binance_data._get('/futures/data/globalLongShortAccountRatio', {'symbol': sym, 'period': '15m', 'limit': BARS + 1})
+        ls = binance_data._get('/futures/data/globalLongShortAccountRatio', {'symbol': sym, 'period': '15m', 'limit': 500})
         out['ls'] = {int(r['timestamp']): _f(r.get('longShortRatio')) for r in ls if int(r['timestamp']) < cut}
     except Exception as e:
         logger.info(f'[數據分析] {base} 幣安多空比抓不到: {e}')
@@ -158,6 +159,11 @@ def fetch_binance(base: str) -> dict:
         out['funding'] = _f(fr.get('lastFundingRate'))
     except Exception:
         out['funding'] = None
+    try:
+        fh = binance_data._get('/fapi/v1/fundingRate', {'symbol': sym, 'limit': 3})
+        out['funding_hist'] = [_f(x.get('fundingRate')) for x in fh]
+    except Exception:
+        pass
     return out
 
 
@@ -213,9 +219,9 @@ def _cz_markets():
     return _cz_mk
 
 
-def _cz_hist(path, sym, extra=None):
+def _cz_hist(path, sym, extra=None, bars=None, interval='15min'):
     cut = int(time.time() * 1000) // BAR_MS * BAR_MS
-    p = {'symbols': sym, 'interval': '15min', 'from': cut // 1000 - (BARS + 2) * 900, 'to': cut // 1000 - 1}
+    p = {'symbols': sym, 'interval': interval, 'from': cut // 1000 - ((bars or BARS) + 2) * 900, 'to': cut // 1000 - 1}
     p.update(extra or {})
     rows = _cz_get(path, p) or []
     hist = rows[0].get('history') if rows else []
@@ -240,7 +246,7 @@ def fetch_coinalyze(base: str) -> dict:
     oi = _cz_hist('/open-interest-history', sym, {'convert_to_usd': 'true'})
     out['oi'] = {int(h['t']) * 1000: _f(h.get('c')) for h in oi}
     try:
-        ls = _cz_hist('/long-short-ratio-history', sym)
+        ls = _cz_hist('/long-short-ratio-history', sym, bars=LS_HIST_BARS)   # 抓 7 天，算「現在在自己歷史的哪裡」
         out['ls'] = {int(h['t']) * 1000: _f(h.get('r')) for h in ls}
     except Exception as e:
         logger.info(f'[數據分析] {base} Coinalyze 多空比抓不到: {e}')
@@ -259,6 +265,17 @@ def fetch_coinalyze(base: str) -> dict:
         out['funding'] = v / 100 if v is not None else None   # Coinalyze 給的是 %，換成小數（0.01% → 0.0001）
     except Exception:
         out['funding'] = None
+    try:   # 資金費率歷史：每 8 小時一個點（看最近幾次是不是連續負的）
+        fh = _cz_hist('/funding-rate-history', sym, bars=4 * 26, interval='1hour')
+        pts = [(int(h['t']), _f(h.get('c'))) for h in fh if h.get('c') is not None]
+        out['funding_hist'] = [v / 100 for t, v in pts if t % 28800 == 0][-3:] or [v / 100 for _, v in pts[-17::8]]
+    except Exception as e:
+        logger.info(f'[數據分析] {base} Coinalyze 資金費率歷史抓不到: {e}')
+    try:   # 爆倉（只記錄）
+        lq = _cz_hist('/liquidation-history', sym, {'convert_to_usd': 'true'}, bars=20)
+        out['liq'] = {int(h['t']) * 1000: (_f(h.get('l')) or 0, _f(h.get('s')) or 0) for h in lq}
+    except Exception as e:
+        logger.info(f'[數據分析] {base} Coinalyze 爆倉抓不到: {e}')
     return out
 
 
@@ -324,6 +341,11 @@ def fetch_okx(base: str) -> dict:
         out['funding'] = _f(fr[0].get('fundingRate')) if fr else None
     except Exception:
         out['funding'] = None
+    try:
+        fh = _get('/api/v5/public/funding-rate-history', {'instId': inst, 'limit': '3'})
+        out['funding_hist'] = [_f(x.get('realizedRate') or x.get('fundingRate')) for x in reversed(fh)]
+    except Exception:
+        pass
     return out
 
 
@@ -528,6 +550,26 @@ def analyze(base: str, raw: dict = None) -> dict:
         'zone': {k: (o is not None and p is not None and o >= ZONE_OI and abs(p) <= ZONE_PX)
                  for k, o, p in (('1h', oi1, px1), ('4h', oi4, px4), ('24h', oi24, px24))},
     }
+    # ---- 只記錄、不算分（之後拿統計驗證）----
+    fh = [v for v in (raw.get('funding_hist') or []) if v is not None]
+    res['funding_hist'] = fh
+    lsall = [v for t, v in sorted(raw['ls'].items()) if v is not None]
+    if ls_now is not None and len(lsall) >= 96 * 3:   # 至少 3 天才算位置
+        past = lsall[-1 - LS_HIST_BARS:-1]
+        res['ls_pct'] = round(sum(1 for v in past if v < ls_now) / len(past), 3)   # 0＝7 天最低、1＝7 天最高
+    lq = raw.get('liq') or {}
+    if lq:
+        ks = sorted(lq)
+        sm = lambda n: [round(sum(lq[k][0] for k in ks[-n:])), round(sum(lq[k][1] for k in ks[-n:]))]
+        res['liq'] = {'1h': sm(4), '4h': sm(16)}   # [多單爆倉, 空單爆倉]（美元）
+    who = None   # 持倉量增加時是誰在加
+    fr_now = raw.get('funding')
+    if oi1 is not None and px1 is not None and oi1 > OI_RISE_1H:
+        if px1 > PX_FLAT:
+            who = 'up_short_add' if fr_now is not None and fr_now < 0.00005 else 'up_long_chase' if fr_now is not None and fr_now >= 0.0003 else 'up_normal'
+        elif px1 < -PX_FLAT:
+            who = 'down_dip_buyers' if fr_now is not None and fr_now > 0 and ls_trend == 'up' else 'down_other'
+    res['who'] = who
     if raw.get('bn_err'):
         res['bn_err'] = raw['bn_err']   # 幣安為什麼沒抓到（查問題用）
     if raw.get('via'):
@@ -537,7 +579,7 @@ def analyze(base: str, raw: dict = None) -> dict:
     return res
 
 
-RULE_VER = 4                # 計分規則版本：4＝OI 不投票改扣分、多空比「邊漲邊空」不投票；3＝CVD 背離只觀察
+RULE_VER = 5                # 計分規則版本：5＝加「資金費率連續負、做空扣分」；4＝OI 不投票改扣分、多空比「邊漲邊空」不投票
 RECENT_BARS = 16            # 背離要在最近 16 根（4 小時）內才算「最近發生」
 
 
@@ -597,8 +639,10 @@ def score_votes(a: dict) -> dict:
     score = sum(v['pts'] for v in votes)
     bias = 'long' if score > 0 else 'short' if score < 0 else None
     strength = None if not bias else ('strong' if abs(score) >= STRONG else 'weak')
+    fh = [v for v in (a.get('funding_hist') or []) if v is not None]
     flags = {'oi_drain': oi.get('state') == 'falling' and pdir == 'down',      # 持倉量下降＋價格下跌：錢在離場，多空都難做
-             'cvd_flat': not any(v['k'] == 'cvd' for v in votes)}             # 合約 CVD 沒有方向
+             'cvd_flat': not any(v['k'] == 'cvd' for v in votes),             # 合約 CVD 沒有方向
+             'fund_neg': len(fh) >= 2 and fh[-1] < 0 and fh[-2] < 0}          # 資金費率連續 2 次負的：空頭擁擠（做空扣分）
     return {'votes': votes, 'score': score, 'bias': bias, 'strength': strength, 'rule': RULE_VER, 'flags': flags,
             'spot_confirm': bool(bias and sp and sign(sp['dir']) == sign(bias)), 'obs': cvd_obs(a)}
 
@@ -620,6 +664,7 @@ def rescore(a: dict) -> dict:
 MIX_BASE_W, MIX_DATA_W, MIX_DATA_BASE = 80, 20, 12   # 結構 80 分、數據 20 分（從 12 分開始加減）
 MIX_SUPPORT, MIX_OPPOSE = 8, -12                     # 數據方向：支持 +8（滿 20）、反方向 −12（0 分）
 MIX_OI_DRAIN, MIX_CVD_FLAT = -6, -4                  # 持倉量下降＋價跌 −6；CVD 沒方向 −4
+MIX_FUND_NEG = -6                                    # 做空時資金費率連續 2 次負的 −6（回測：這種空單只贏 38.6%）
 
 
 def _rnd(x):
@@ -658,6 +703,9 @@ def mix_score(total, smax, detail, votes, direction, data_ok, flags=None) -> dic
         if fl.get('cvd_flat'):
             dv.append({'l': 'CVD', 'n': '沒有方向', 'p': MIX_CVD_FLAT})
             dpart += MIX_CVD_FLAT
+        if fl.get('fund_neg') and direction == 'short':
+            dv.append({'l': '資金費率', 'n': '連續負的（空頭擁擠）', 'p': MIX_FUND_NEG})
+            dpart += MIX_FUND_NEG
     dpart = max(0, min(MIX_DATA_W, dpart))
     return {'total': max(0, min(100, part + dpart)), 'base_part': part, 'data_part': dpart, 'data_base': MIX_DATA_BASE,
             'items': items, 'data': dv, 'data_ok': bool(data_ok)}
