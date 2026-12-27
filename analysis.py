@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 TW = datetime.timezone(datetime.timedelta(hours=8))
 WEEK = ['週一', '週二', '週三', '週四', '週五', '週六', '週日']
-SESS_NAME = {'A': 'A段 8-12', 'M': 'M段 12-16', 'D': 'D段 16-20', 'X': 'X段 20-24', 'N': '半夜 0-8'}
+SESS_NAME = {'A': 'A段 8-12', 'M': 'M段 12-16', 'D': 'D段 16-20', 'X': 'X段 20-24', 'N1': '半夜 0-4', 'N2': '凌晨 4-8'}
 LIGHT_TFS = ('15m', '30m', '1h', '4h', '1d')
 
 AI_MODEL = os.environ.get('ANTHROPIC_MODEL', 'claude-haiku-5-5')
@@ -38,7 +38,7 @@ _ai_lock = threading.Lock()
 
 # ---------------------------------------------------------------- 把一筆訊號整理成好篩的欄位
 def _sess(h):
-    return 'A' if 8 <= h < 12 else 'M' if 12 <= h < 16 else 'D' if 16 <= h < 20 else 'X' if 20 <= h < 24 else 'N'
+    return 'A' if 8 <= h < 12 else 'M' if 12 <= h < 16 else 'D' if 16 <= h < 20 else 'X' if 20 <= h < 24 else 'N1' if h < 4 else 'N2'
 
 
 def _score_bucket(s):
@@ -328,7 +328,7 @@ FILTER_DOC = """篩選條件（filters，全部可省略；陣列＝其中之一
 - retest: ["retest"(3+1 回採進場：BOS 之後回到訂單塊才進場), "break"(突破當根：BOS 那根就進場)]（12/3 以後的 3+1 才有）
 - strategy: ["xuan"(3+1), "liq"(流動性), "ict"(3+1 ICT)]　tf: ["5m","15m"]　dir: ["long","short"]　symbol: ["SOL","BTC",...]
 - date_from / date_to: "YYYY-MM-DD"（交易日：台灣早上 08:00 到隔天 08:00 算同一天，訊號 K 棒的日期）
-- sess: ["A"(8-12),"M"(12-16),"D"(16-20),"X"(20-24),"N"(0-8)]　weekday: [0=週一 … 6=週日]　hour: [0-23]
+- sess: ["A"(8-12),"M"(12-16),"D"(16-20),"X"(20-24),"N1"(0-4),"N2"(4-8)]　weekday: [0=週一 … 6=週日]　hour: [0-23]
 - score_min / score_max: 3+1 分數（滿分 100）　score_bucket: ["70-100","50-69","30-49","0-29"]
 - score_mix_min / score_mix_max: 「分數含數據」（測試版：3+1 縮成 65 分＋數據 35 分）　score_mix_bucket: 同上分區
 - lights_min / lights_max: 紅綠燈 5 顆裡跟訊號同方向幾顆（0-5）
