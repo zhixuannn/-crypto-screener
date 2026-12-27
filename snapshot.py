@@ -109,10 +109,10 @@ def _capture_entry(signal_id: int, symbol: str, tf: str, candle_time: int):
         database.set_lights(signal_id, compute_lights(symbol, candle_time + step0))
     except Exception as e:
         logger.warning(f'[紅綠燈] {symbol} 紀錄失敗: {e}')
-    try:   # 數據 SOP 分析（照講義，OKX 15 分鐘）；TV 訊號（3+1 ICT／流動性 TV）不看數據，只打技術分數
+    try:   # 數據 SOP 分析（照講義，幣安 15 分鐘，抓不到改 OKX）；每個策略都記，美股／指數沒有合約數據就不記
         import data_sop
-        _row = database.get_signal(signal_id)
-        if not (_row and (_row.get('strategy') or 'xuan') in ('ict', 'lict', 'w31', 'wlp')):
+        import stocks
+        if not stocks.is_stock(symbol):
             database.set_data_sop(signal_id, data_sop.analyze(symbol.split('/')[0]))
     except Exception as e:
         logger.warning(f'[數據分析] {symbol} 紀錄失敗: {e}')
