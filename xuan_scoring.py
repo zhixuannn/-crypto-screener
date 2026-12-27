@@ -1,15 +1,17 @@
 """
 XUAN 3+1 專用的 100 分評分（只看結構和時段；數據另外在「含數據」分數裡佔 20 分）。
 
-2026-12-28 改版（用網站 3,738 筆歷史訊號找出來的配分）：
-  日線偏見 34                              -> 順勢才給分（最有用的一項）
-  4H＋1H 搭配 22                           -> 4H 順＋1H 回調 22、都逆 14、都順 6（容易追高）、4H 逆＋1H 順 5
-  大一級結構 6                             -> 5m 訊號看 15m、15m 訊號看 1H：BOS/CHoCH方向 60% + 高低點排列 40%
-  4H流動性獵取 16                          -> 只算「上一根已收盤 4H」刺破前一根又收回；這根 4H 掃的不給分（統計沒比較好）
-  4H內時段 6                               -> 第1小時6、第3小時3、第2、4小時0
-  日內時段 16                              -> A段(8-12)、D段(16-20) 16，半夜(0-8) 9，M段(12-16) 5，X段(20-24) 0（台灣時間）
-  6H偏見                                   -> 只記錄、不給分（前後兩段結果不一致，先觀察）
+2026-12-28 改版（只用順勢單的歷史統計找出來的配分；時段不給分，只統計）：
+  日線偏見 34                              -> 順勢才給分；今日換偏見開著時反過來算，卡片顯示「日線偏見（換）」
+  4H流動性獵取 26                          -> 一般時段看「上一根已收盤 4H」刺破前一根又收回；M 段(12-16)改看「這根 4H」
+  週期搭配 22                              -> 大的順、中的回調、小的轉回：1H 回調 +8、30 分回調 +6、15 分順 +4、4H 順 +4
+                                              （用紅綠燈的 K1/K2 規則判斷各週期方向；全部同方向＝追高，只拿 8）
+  1H流動性獵取 14                          -> 這根 1H（到訊號為止）刺破上一根 1H 又收回；M 段不算
+  大一級結構 4                             -> 5m 訊號看 15m、15m 訊號看 1H：BOS/CHoCH方向 60% + 高低點排列 40%
+  只記錄不給分：6H／4H／1H／30分／15分偏見、4H內時段、日內時段
+  警告：M 段又日線逆勢、X 段(20-24)、日線逆勢、4H 最後 1 小時、偏見已完成
 
+上一版（12/28 早上）：日線34、4H＋1H搭配22、上一根4H流動性16、日內16、結構6、4H時段6。
 舊版（11/29～12/27）：日線22、4H18、1H10、結構25、流動性10（這根或上一根都算）、4H時段10、日內5。
 
 警告（不擋訊號，只標記）：
@@ -36,19 +38,16 @@ import smc_structure
 logger = logging.getLogger(__name__)
 
 W_BIAS_DAY = 34
+W_SWEEP_4H = 26
 W_BIAS_MIX = 22
-W_STRUCT_UP = 6
-W_SWEEP_4H = 16
-W_SESSION_4H, W_SESSION_DAY = 6, 16
-MAX_TOTAL = W_BIAS_DAY + W_BIAS_MIX + W_STRUCT_UP + W_SWEEP_4H + W_SESSION_4H + W_SESSION_DAY   # = 100
+W_SWEEP_1H = 14
+W_STRUCT_UP = 4
+MAX_TOTAL = W_BIAS_DAY + W_SWEEP_4H + W_BIAS_MIX + W_SWEEP_1H + W_STRUCT_UP   # = 100
 
-# 4H＋1H 搭配：(4H 順勢?, 1H 順勢?) → 分數。無偏見當作「不順」
-BIAS_MIX_POINTS = {(True, False): 22, (False, False): 14, (True, True): 6, (False, True): 5}
-BIAS_MIX_NOTE = {(True, False): '4H順＋1H回調', (False, False): '4H、1H都逆', (True, True): '4H、1H都順（容易追高）',
-                 (False, True): '4H逆＋1H順'}
-DAY_SESSION_POINTS = {'D': 16, 'A': 16, 'N': 9, 'M': 5, 'X': 0}
+# 週期搭配：大的順、中的回調、小的轉回（各週期用紅綠燈的 K1/K2 規則）
+MIX_PARTS = (('1h', '逆勢', 8, '1H回調'), ('30m', '逆勢', 6, '30分回調'), ('15m', '順勢', 4, '15分轉回'), ('4h', '順勢', 4, '4H順'))
 UP_TF = {'5m': '15m', '15m': '1h'}      # 大一級結構看哪個週期
-H4_SESSION_POINTS = {1: 6, 3: 3, 2: 0, 4: 0}
+H1_MS = 3_600_000
 
 DAY_MS = 86_400_000
 H4_MS = 14_400_000
@@ -56,8 +55,17 @@ H4_MS = 14_400_000
 # 方便測試時替換
 fetch_closed = exchange_client.fetch_closed_candles
 
-_CANDLE_JOBS = (('1d', 6), ('6h', 6), ('4h', 6), ('1h', 300), ('15m', 300), ('5m', 300))
+_CANDLE_JOBS = (('1d', 6), ('6h', 6), ('4h', 6), ('1h', 300), ('30m', 10), ('15m', 300), ('5m', 300))
 RECORD_ONLY_TF = ('6h',)   # 只記錄、不給分，抓不到也不算資料不完整
+
+
+def _bias_fb(c):
+    """跟紅綠燈一樣：最後兩根判斷不出來（十字線）就往前找上一次的方向。"""
+    for j in range(len(c), 1, -1):
+        d = bias.bias_direction(c[:j])
+        if d:
+            return d
+    return None
 
 
 def _item(key, label, score, max_points, note):
@@ -109,7 +117,7 @@ def bias_progress(candles: dict, direction: str, signal_ms: int):
     return (lo <= prev_low), ('已碰到昨天低點' if lo <= prev_low else '還沒碰到昨天低點')
 
 
-def sweep_4h(candles: dict, direction: str, signal_ms: int):
+def sweep_4h(candles: dict, direction: str, signal_ms: int, prefer_current: bool = False):
     """
     4H 流動性獵取：刺破前一根 4H 的低點（做多）／高點（做空）又收回來。
     看兩種情況，有一種成立就算：
@@ -125,23 +133,53 @@ def sweep_4h(candles: dict, direction: str, signal_ms: int):
     if not closed:
         return None, '無資料'
     prev = closed[-1]
-    if len(closed) >= 2:   # 先看上一根（只有這種有給分），再看這根
-        a, b = closed[-2], closed[-1]
-        if direction == 'long' and b[3] < a[3] and b[4] > a[3]:
-            return True, '上一根4H掃前低後收回'
-        if direction == 'short' and b[2] > a[2] and b[4] < a[2]:
-            return True, '上一根4H掃前高後收回'
-    cur = [c for c in c5 if cur_open <= c[0] <= signal_ms]
-    if cur:
-        hi, lo, close = max(c[2] for c in cur), min(c[3] for c in cur), cur[-1][4]
-        if direction == 'long' and lo < prev[3] and close > prev[3]:
-            return True, '這根4H掃前低後收回'
-        if direction == 'short' and hi > prev[2] and close < prev[2]:
-            return True, '這根4H掃前高後收回'
+
+    def last():
+        if len(closed) >= 2:
+            a, b = closed[-2], closed[-1]
+            if direction == 'long' and b[3] < a[3] and b[4] > a[3]:
+                return '上一根4H掃前低後收回'
+            if direction == 'short' and b[2] > a[2] and b[4] < a[2]:
+                return '上一根4H掃前高後收回'
+        return None
+
+    def this():
+        cur = [c for c in c5 if cur_open <= c[0] <= signal_ms]
+        if cur:
+            hi, lo, close = max(c[2] for c in cur), min(c[3] for c in cur), cur[-1][4]
+            if direction == 'long' and lo < prev[3] and close > prev[3]:
+                return '這根4H掃前低後收回'
+            if direction == 'short' and hi > prev[2] and close < prev[2]:
+                return '這根4H掃前高後收回'
+        return None
+    # 會給分的那種先看（M 段看這根、其他看上一根）
+    for f in ((this, last) if prefer_current else (last, this)):
+        note = f()
+        if note:
+            return True, note
     return False, '沒有掃流動性'
 
 
-def score(inputs: dict, direction: str, candle_time_ms: int, signal_timeframe: str = None) -> dict:
+def sweep_1h(candles: dict, direction: str, signal_ms: int):
+    """1H 流動性獵取：訊號所在這根 1H（到訊號為止，用 5 分 K 拼出來）刺破上一根 1H 低點（做多）／高點（做空）又收回。"""
+    c1, c5 = candles.get('1h'), candles.get('5m')
+    if not c1 or not c5:
+        return None, '無資料'
+    cur_open = signal_ms // H1_MS * H1_MS
+    closed = [c for c in c1 if c[0] < cur_open]
+    cur = [c for c in c5 if cur_open <= c[0] <= signal_ms]
+    if not closed or not cur:
+        return None, '無資料'
+    prev = closed[-1]
+    hi, lo, close = max(c[2] for c in cur), min(c[3] for c in cur), cur[-1][4]
+    if direction == 'long' and lo < prev[3] and close > prev[3]:
+        return True, '這根1H掃前低後收回'
+    if direction == 'short' and hi > prev[2] and close < prev[2]:
+        return True, '這根1H掃前高後收回'
+    return False, '沒有掃流動性'
+
+
+def score(inputs: dict, direction: str, candle_time_ms: int, signal_timeframe: str = None, flip_daily: bool = False) -> dict:
     """用 gather() 抓好的資料算出 100 分。回傳 dict：
       total / max / oi_score / cvd_score(固定0，相容舊欄位) / detail(list) / note / warning / incomplete / daily_bias
     """
@@ -152,24 +190,51 @@ def score(inputs: dict, direction: str, candle_time_ms: int, signal_timeframe: s
 
     sig_tf = signal_timeframe or inputs.get('signal_tf') or '5m'
 
-    # ---- 偏見 (日 / 6H / 4H / 1H)：日線自己給分；4H、1H 看搭配給分；6H 只記錄 ----
+    hour = bias.tw_hour(candle_time_ms)
+    sess_code, sess_label = bias.day_session(hour)
+    in_m = sess_code == 'M'
+
+    # ---- 偏見：日線給分；4H／1H／30分／15分看「週期搭配」；6H 只記錄 ----
     rel = {}
-    for tf, key in (('1d', 'bias_d'), ('6h', 'bias_6h'), ('4h', 'bias_4h'), ('1h', 'bias_1h')):
+    for tf, key in (('1d', 'bias_d'), ('6h', 'bias_6h'), ('4h', 'bias_4h'), ('1h', 'bias_1h'), ('30m', 'bias_30m'), ('15m', 'bias_15m')):
         c = candles.get(tf)
         if c is None or len(c) < 2:
             rel[key] = '無資料'
             continue
-        b = bias.bias_direction(c)
+        b = bias.bias_direction(c) if tf in ('1d', '6h') else _bias_fb(c)
         if key == 'bias_d':
+            if flip_daily and b:   # 自動下單頁開了「今日換偏見」：日線偏見當成反過來
+                b = 'short' if b == 'long' else 'long'
             daily_bias = b
         rel[key] = '無偏見' if b is None else ('順勢' if b == direction else '逆勢')
-    items.append(_item('bias_d', '日線偏見', W_BIAS_DAY if rel['bias_d'] == '順勢' else 0, W_BIAS_DAY, rel['bias_d']))
-    if '無資料' in (rel['bias_4h'], rel['bias_1h']):
-        items.append(_item('bias_mix', '4H＋1H', 0, W_BIAS_MIX, '無資料'))
+    items.append(_item('bias_d', '日線偏見（換）' if flip_daily else '日線偏見', W_BIAS_DAY if rel['bias_d'] == '順勢' else 0,
+                       W_BIAS_DAY, rel['bias_d']))
+    if flip_daily:
+        items.append(_item('bias_flip', '今日換偏見', 0, 0, '是'))   # 只記錄，統計頁可以分開看
+
+    # ---- 4H 流動性獵取（M 段看這根，其他看上一根）----
+    hit, sweep_note = sweep_4h(candles, direction, candle_time_ms, prefer_current=in_m)
+    good = hit and sweep_note.startswith('這根' if in_m else '上一根')
+    items.append(_item('liq_4h', '4H流動性獵取', W_SWEEP_4H if good else 0, W_SWEEP_4H, sweep_note))
+
+    # ---- 週期搭配 ----
+    if any(rel['bias_' + tf] == '無資料' for tf, *_ in MIX_PARTS):
+        items.append(_item('bias_mix', '週期搭配', 0, W_BIAS_MIX, '無資料'))
     else:
-        mk = (rel['bias_4h'] == '順勢', rel['bias_1h'] == '順勢')
-        items.append(_item('bias_mix', '4H＋1H', BIAS_MIX_POINTS[mk], W_BIAS_MIX, BIAS_MIX_NOTE[mk]))
-    for key, label in (('bias_6h', '6H偏見'), ('bias_4h', '4H偏見'), ('bias_1h', '1H偏見')):   # 只記錄（0 分），統計頁用
+        got = [(pts, name) for tf, want, pts, name in MIX_PARTS if rel['bias_' + tf] == want]
+        pts = sum(p for p, _ in got)
+        note = '、'.join(n for _, n in got) if got else '都不符合'
+        if rel['bias_4h'] == rel['bias_1h'] == rel['bias_30m'] == rel['bias_15m'] == '順勢':
+            note = '全部同方向（容易追高）'
+        items.append(_item('bias_mix', '週期搭配', pts, W_BIAS_MIX, note))
+
+    # ---- 1H 流動性獵取（這根 1H；M 段不算）----
+    hit1, note1 = sweep_1h(candles, direction, candle_time_ms)
+    items.append(_item('liq_1h', '1H流動性獵取', W_SWEEP_1H if hit1 and not in_m else 0, W_SWEEP_1H,
+                       note1 + ('（M段不算）' if hit1 and in_m else '')))
+
+    for key, label in (('bias_6h', '6H偏見'), ('bias_4h', '4H偏見'), ('bias_1h', '1H偏見'),
+                       ('bias_30m', '30分偏見'), ('bias_15m', '15分偏見')):   # 只記錄（0 分），統計頁用
         items.append(_item(key, label, 0, 0, rel[key]))
 
     # ---- 偏見完成了沒（不給分，只當警告）----
@@ -185,16 +250,10 @@ def score(inputs: dict, direction: str, candle_time_ms: int, signal_timeframe: s
     else:
         items.append(_item('st_up', up_label, res[0], W_STRUCT_UP, res[1]))
 
-    # ---- 4H 流動性獵取 ----
-    hit, sweep_note = sweep_4h(candles, direction, candle_time_ms)
-    items.append(_item('liq_4h', '4H流動性獵取', W_SWEEP_4H if hit and sweep_note.startswith('上一根') else 0, W_SWEEP_4H, sweep_note))
-
-    # ---- 時段 ----
-    hour = bias.tw_hour(candle_time_ms)
+    # ---- 時段（只記錄、不給分）----
     h4 = bias.hour_in_4h(hour)
-    items.append(_item('sess_4h', '4H內時段', H4_SESSION_POINTS.get(h4, 0), W_SESSION_4H, f'第{h4}小時'))
-    sess_code, sess_label = bias.day_session(hour)
-    items.append(_item('sess_day', '日內時段', DAY_SESSION_POINTS[sess_code], W_SESSION_DAY, sess_label))
+    items.append(_item('sess_4h', '4H內時段', 0, 0, f'第{h4}小時'))
+    items.append(_item('sess_day', '日內時段', 0, 0, sess_label))
 
     total = sum(i['s'] for i in items)
 
@@ -203,7 +262,9 @@ def score(inputs: dict, direction: str, candle_time_ms: int, signal_timeframe: s
     if h4 == 4:
         reasons.append('訊號在 4H 最後 1 小時 (回調段)')
     if daily_bias is not None and daily_bias != direction:
-        reasons.append('日線偏見逆勢')
+        reasons.append('日線偏見逆勢' + ('，又在 M 段（這種單勝率很低）' if in_m else ''))
+    if sess_code == 'X':
+        reasons.append('X 段（20-24 點）勝率比較低')
     if done:
         reasons.append('偏見已完成，要注意（' + done_note + '）')
     warning = '；'.join(reasons) if reasons else None
@@ -224,6 +285,18 @@ def score(inputs: dict, direction: str, candle_time_ms: int, signal_timeframe: s
     }
 
 
+def flip_for(symbol: str) -> bool:
+    """這個商品現在是不是「今日換偏見」：大開關有開，而且這個商品的方向規則是「跟著大開關」（美股預設只做多就不算）。"""
+    try:
+        import dirrule
+        import stocks
+        cfg = dirrule.config()
+        return bool(cfg['flip']) and dirrule.mode_of(stocks.display(symbol), cfg) == 'global'
+    except Exception as e:
+        logger.info(f'[XUAN評分] 讀不到今日換偏見設定: {e}')
+        return False
+
+
 def evaluate_xuan(symbol: str, direction: str, candle_time_ms: int, signal_timeframe: str = '5m') -> dict:
     """symbol 例如 'BTC/USDT:USDT'。"""
-    return score(gather(symbol, signal_timeframe), direction, candle_time_ms)
+    return score(gather(symbol, signal_timeframe), direction, candle_time_ms, flip_daily=flip_for(symbol))
