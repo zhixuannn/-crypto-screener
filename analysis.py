@@ -83,14 +83,14 @@ def _derive(r: dict) -> dict:
     row['lights'] = sum(1 for tf in LIGHT_TFS if lights.get(tf) == want) if lights else None
 
     # 日線／4H／1H 偏見順勢還是逆勢（從評分明細）
-    for k in ('bias_d', 'bias_4h', 'bias_1h'):
+    for k in ('bias_d', 'bias_6h', 'bias_4h', 'bias_1h'):
         row[k] = None
     try:
         items = json.loads(r['score_detail']) if r['score_detail'] else []
     except Exception:
         items = []
     for it in items or []:
-        if isinstance(it, dict) and it.get('k') in ('bias_d', 'bias_4h', 'bias_1h'):
+        if isinstance(it, dict) and it.get('k') in ('bias_d', 'bias_6h', 'bias_4h', 'bias_1h'):
             row[it['k']] = {'順勢': 'with', '逆勢': 'against', '無偏見': 'none'}.get(it.get('n'))
 
     # 數據面（舊規則的紀錄改用計分制重算）
@@ -153,7 +153,7 @@ def load_rows(max_age=60) -> list:
 
 
 # ---------------------------------------------------------------- 篩選
-LIST_KEYS = ('result', 'retest', 'strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'bias_d', 'bias_4h', 'bias_1h',
+LIST_KEYS = ('result', 'retest', 'strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'bias_d', 'bias_6h', 'bias_4h', 'bias_1h',
              'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h')
 BOOL_KEYS = ('bias_done', 'zone4h', 'has_warn')
 
@@ -244,6 +244,7 @@ GROUP_LABELS = {
     'weekday': dict(enumerate(WEEK)),
     'strategy': {'xuan': '3+1', 'liq': '流動性', 'ict': '3+1 ICT', 'lict': '流動性 TV', 'w31': '3+1（全）', 'wlp': '獵豹（全）'},
     'bias_d': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
+    'bias_6h': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
     'bias_4h': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
     'bias_1h': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
     'bias_done': {True: '偏見已完成（有警示）', False: '偏見未完成'},
@@ -258,7 +259,7 @@ GROUP_LABELS = {
     'zone4h': {True: '在主力建倉區', False: '不在'},
     'has_warn': {True: '有警示', False: '沒有警示'},
 }
-GROUP_KEYS = ('retest', 'dir', 'tf', 'strategy', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'lights', 'bias_d', 'bias_4h',
+GROUP_KEYS = ('retest', 'dir', 'tf', 'strategy', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'lights', 'bias_d', 'bias_6h', 'bias_4h',
               'bias_1h', 'bias_done', 'has_warn', 'warn_n', 'warn_combo', 'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend',
               'ls', 'funding', 'quad4h', 'zone4h')
 
@@ -334,14 +335,14 @@ FILTER_DOC = """篩選條件（filters，全部可省略；陣列＝其中之一
 - 警示 ⚠（一筆可能有好幾種）：種類代號 done＝偏見已完成、daily＝日線偏見逆勢、h4last＝4H 最後 1 小時（回調段）、other＝其他舊版警示
   has_warn: true 有任何警示／false 沒有　warn_inc: [代號…] 必須都有　warn_exc: [代號…] 一個都不能有
   warn_n_min / warn_n_max: 警示數量　bias_done: true/false（＝warn_inc ["done"] / warn_exc ["done"]）
-- bias_d / bias_4h / bias_1h: ["with"順勢,"against"逆勢,"none"無偏見]
+- bias_d / bias_6h / bias_4h / bias_1h（6H 從 12/28 起才有紀錄）: ["with"順勢,"against"逆勢,"none"無偏見]
 - data_rel: ["support"數據支持,"oppose"數據反方向,"none"數據無偏見,"na"抓不到]　data_strength: ["strong","weak"]
 - oi: ["rising","flat","falling"]　cvd: ["sell_absorb","buy_absorb","sell_exhaust","buy_exhaust","none"]
 - cvd_trend（4 小時價格跟合約 CVD 有沒有一起走）: ["up_ok"同步上漲,"down_ok"同步下跌,"up_weak"價漲 CVD 沒跟,"down_weak"價跌 CVD 沒跟,
   "flat_sell_absorb"橫盤賣單被吸收,"flat_buy_absorb"橫盤買單被吸收,"none"]（只有新紀錄有）
 - ls: ["with"多空比對訊號有利,"against"不利,"neutral"]　funding: ["pos","neg","zero"]
 - quad4h: ["Q1","Q2","Q3","Q4"]　zone4h: true/false（4H 主力建倉區）
-group_by（可省略）：dir, tf, strategy, symbol, sess, weekday, hour, score_bucket, score_mix_bucket, lights, bias_d, bias_4h, bias_1h, bias_done,
+group_by（可省略）：dir, tf, strategy, symbol, sess, weekday, hour, score_bucket, score_mix_bucket, lights, bias_d, bias_6h, bias_4h, bias_1h, bias_done,
 has_warn, warn_n（警示數量）, warn_combo（警示種類組合）, data_rel, data_strength, oi, cvd, cvd_trend, ls, funding, quad4h, zone4h"""
 
 SYSTEM = f"""你是交易績效分析助理，幫使用者看自己網站記錄的交易訊號績效。一律用繁體中文、口氣親切，用小學生也聽得懂的白話。
