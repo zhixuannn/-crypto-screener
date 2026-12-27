@@ -139,30 +139,35 @@ def _scan_one_symbol_stateful_impl(symbol: str, tf: str = None, force: bool = Fa
             if len(candles) < SWING_LENGTH * 3:
                 return symbol, [], []
             state = strategy.new_state(swing_len=SWING_LENGTH)
-            state, _bootstrap_signals = strategy.advance_state(state, candles, rr=TP_RR)
+            if LEGACY_SCAN:
+                state, _bootstrap_signals = strategy.advance_state(state, candles, rr=TP_RR)
             last_candle_time = candles[-1][0]
             logger.info(f'[XUAN] {symbol} {tf} 新幣種初始化完成，用了 {len(candles)} 根歷史K棒補記憶')
             result_signals = []
             new_candles = candles
         else:
             state_json, last_candle_time = state_row
-            state = strategy.state_from_json(state_json)
             new_candles = exchange_client.fetch_new_closed_candles(
                 exchange, symbol, timeframe=TIMEFRAME_, since_ms=last_candle_time
             )
             if not new_candles:
                 return symbol, [], []
-            state, result_signals = strategy.advance_state(state, new_candles, rr=TP_RR)
             last_candle_time = new_candles[-1][0]
-            # 保險：有出訊號、或超過 1 小時沒校正 → 用最新 1000 根完整 K 線從頭重算一次，以重算的結果為準
-            #（網站存著的狀態萬一跟 TradingView 跑歪了，錯的訊號會被擋掉、漏掉的會補出來）
-            if result_signals or time.time() * 1000 - state.get('_rebuilt_at', 0) > REBUILD_MS:
-                state, result_signals = _rebuild_state(exchange, symbol, tf, state, new_candles, result_signals)
+            if LEGACY_SCAN:
+                state = strategy.state_from_json(state_json)
+                state, result_signals = strategy.advance_state(state, new_candles, rr=TP_RR)
+                # 保險：有出訊號、或超過 1 小時沒校正 → 用最新 1000 根完整 K 線從頭重算一次，以重算的結果為準
+                #（網站存著的狀態萬一跟 TradingView 跑歪了，錯的訊號會被擋掉、漏掉的會補出來）
+                if result_signals or time.time() * 1000 - state.get('_rebuilt_at', 0) > REBUILD_MS:
+                    state, result_signals = _rebuild_state(exchange, symbol, tf, state, new_candles, result_signals)
+            else:   # 舊策略停掉了：狀態原樣留著，只記「看到哪一根 K 棒」，給下面的 3+1獵豹 抓新 K 棒用
+                state = None
+                result_signals = []
 
         database.save_symbol_state(
-            key, strategy.state_to_json(state), last_candle_time, int(time.time() * 1000)
+            key, strategy.state_to_json(state) if state is not None else state_json, last_candle_time, int(time.time() * 1000)
         )
-        liq_signals = _advance_liquidity(exchange, symbol, tf, new_candles, bootstrap=is_new)
+        liq_signals = _advance_liquidity(exchange, symbol, tf, new_candles, bootstrap=is_new) if LEGACY_SCAN else []
         if tf == liepao_scan.TF:   # 網站自己跑 3+1獵豹（只統計，不發通知）
             try:
                 lp = liepao_scan.advance(symbol, new_candles, lambda: new_candles if is_new else exchange_client.fetch_closed_candles(
@@ -178,6 +183,8 @@ def _scan_one_symbol_stateful_impl(symbol: str, tf: str = None, force: bool = Fa
 
 
 REBUILD_MS = 3_600_000
+# 舊的「3+1」「流動性」兩個網站策略已經停掉（2026/12），要再打開就在 Render 設 LEGACY_SCAN=1
+LEGACY_SCAN = os.environ.get('LEGACY_SCAN', '0') == '1'
 
 
 def _rebuild_state(exchange, symbol, tf, state, new_candles, signals):
@@ -507,7 +514,8 @@ def scan_market():
 
     t_scan0 = time.time()
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-        futures = {pool.submit(scan_one_symbol_stateful, s, tf): tf for s in symbols for tf in SCAN_TIMEFRAMES}
+        tfs = SCAN_TIMEFRAMES if LEGACY_SCAN else [liepao_scan.TF]   # 舊策略停掉後只剩 3+1獵豹（5 分鐘）要掃
+        futures = {pool.submit(scan_one_symbol_stateful, s, tf): tf for s in symbols for tf in tfs}
         for future in as_completed(futures):
             symbol, signals, liq_signals = future.result()
             c = process_signals(symbol, signals, futures[future])
