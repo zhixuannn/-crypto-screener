@@ -589,7 +589,8 @@ def _prepare_signals(signals, now_ms):
             b = s['data_brief']
             ok = bool(b and not b.get('na') and 'v' in b)
             votes = [{'k': v[0], 'name': v[1], 'pts': v[2], 'st': v[3], 'why': v[4]} for v in (b.get('v') or [])] if ok else []
-            s['mix'] = data_sop.mix_score(s.get('total_score'), s.get('score_max'), s['score_detail'], votes, s['direction'], ok)
+            s['mix'] = data_sop.mix_score(s.get('total_score'), s.get('score_max'), s['score_detail'], votes, s['direction'], ok,
+                                          b.get('fl') if ok else None)
         except Exception:
             s['mix'] = None
     return signals
