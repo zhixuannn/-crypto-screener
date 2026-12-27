@@ -173,8 +173,9 @@ def lookup(raw_symbol: str) -> dict:
                    'side': None if price is None else ('above' if price > level else 'below' if price < level else 'at'),
                    'dist_pct': None if price is None or not level else (price - level) / level * 100}
 
-    score_long = xuan_scoring.score(inputs, 'long', now_ms)
-    score_short = xuan_scoring.score(inputs, 'short', now_ms)
+    flip = xuan_scoring.flip_for(symbol)
+    score_long = xuan_scoring.score(inputs, 'long', now_ms, flip_daily=flip)
+    score_short = xuan_scoring.score(inputs, 'short', now_ms, flip_daily=flip)
     note_of = lambda sc, key: next((i['n'] for i in sc['detail'] if i['k'] == key), '無資料')
 
     result = {
