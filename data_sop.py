@@ -1,5 +1,5 @@
 """
-數據分析：用 OKX 15 分鐘資料判讀一個幣。
+數據分析：用幣安 15 分鐘資料判讀一個幣（幣安沒有這個幣、或連不上 → 改用 OKX）。
 
 看的東西：
   ① OI（先看這個）：近 1 小時有沒有「持續上升」；OI 跟價格一起看是哪一種（Day3 資金注入／退出）
@@ -95,12 +95,86 @@ def okx_base(base: str):
     return base, 1
 
 
+_bn_sym_cache = {}   # BingX base -> ((幣安合約代號, 價格倍數) 或 None, 時間)
+BN_SPOT = 'https://api.binance.com'
+
+
+def _bn_symbol(base: str):
+    """BingX 的 BTC → 幣安 BTCUSDT；1000PEPE → 幣安 1000PEPEUSDT（找不到就試 PEPEUSDT）。回傳 (代號, 倍數) 或 None。"""
+    import binance_data
+    hit = _bn_sym_cache.get(base)
+    if hit and time.time() - hit[1] < 6 * 3600:
+        return hit[0]
+    plain, mult = okx_base(base)
+    cands = [(base + 'USDT', 1)]
+    if plain != base:
+        cands.append((plain + 'USDT', mult))
+    cands.append(('1000' + plain + 'USDT', mult / 1000))
+    found = None
+    for sym, m in cands:
+        try:
+            binance_data._get('/fapi/v1/klines', {'symbol': sym, 'interval': '15m', 'limit': 1})
+            found = (sym, m)
+            break
+        except binance_data.SymbolNotFound:
+            continue
+    _bn_sym_cache[base] = (found, time.time())
+    return found
+
+
+def fetch_binance(base: str) -> dict:
+    """抓一個幣的幣安 15 分鐘資料，格式跟 OKX 版一樣（舊到新、只留已收盤）。"""
+    import binance_data
+    hit = _bn_symbol(base)
+    if not hit:
+        raise LookupError(f'{base} 幣安沒有合約')
+    sym, mult = hit
+    plain, _ = okx_base(base)
+    cut = int(time.time() * 1000) // BAR_MS * BAR_MS
+    out = {'inst': sym, 'src': 'binance'}
+    ks = binance_data._get('/fapi/v1/klines', {'symbol': sym, 'interval': '15m', 'limit': BARS + 1})
+    ks = [k for k in ks if int(k[0]) < cut]
+    out['candles'] = [[int(k[0]), _f(k[1]) * mult, _f(k[2]) * mult, _f(k[3]) * mult, _f(k[4]) * mult] for k in ks]
+    # 合約 CVD：主動買（USDT）− 主動賣＝ 2×主動買 − 總成交額
+    out['taker'] = {int(k[0]): 2 * (_f(k[10]) or 0) - (_f(k[7]) or 0) for k in ks}
+    oi = binance_data._get('/futures/data/openInterestHist', {'symbol': sym, 'period': '15m', 'limit': BARS + 1})
+    out['oi'] = {int(r['timestamp']): _f(r.get('sumOpenInterestValue')) for r in oi if int(r['timestamp']) < cut}
+    try:
+        ls = binance_data._get('/futures/data/globalLongShortAccountRatio', {'symbol': sym, 'period': '15m', 'limit': BARS + 1})
+        out['ls'] = {int(r['timestamp']): _f(r.get('longShortRatio')) for r in ls if int(r['timestamp']) < cut}
+    except Exception as e:
+        logger.info(f'[數據分析] {base} 幣安多空比抓不到: {e}')
+        out['ls'] = {}
+    try:   # 現貨 CVD（現貨沒有 1000 開頭的代號）
+        r = _session.get(BN_SPOT + '/api/v3/klines', params={'symbol': plain + 'USDT', 'interval': '15m', 'limit': BARS + 1}, timeout=8)
+        sp = r.json() if r.status_code == 200 else []
+        out['spot'] = {int(k[0]): 2 * (_f(k[10]) or 0) - (_f(k[7]) or 0) for k in sp if int(k[0]) < cut}
+    except Exception as e:
+        logger.info(f'[數據分析] {base} 幣安現貨 CVD 抓不到: {e}')
+        out['spot'] = {}
+    try:
+        fr = binance_data._get('/fapi/v1/premiumIndex', {'symbol': sym})
+        out['funding'] = _f(fr.get('lastFundingRate'))
+    except Exception:
+        out['funding'] = None
+    return out
+
+
 def fetch(base: str) -> dict:
+    """先抓幣安；幣安沒有這個幣、或連不上，就改抓 OKX。"""
+    try:
+        return fetch_binance(base)
+    except Exception as e:
+        logger.info(f'[數據分析] {base} 幣安抓不到，改用 OKX: {e}')
+    return fetch_okx(base)
+
+
+def fetch_okx(base: str) -> dict:
     """抓一個幣的 OKX 15 分鐘資料，全部轉成「舊到新、只留已收盤」。"""
     obase, mult = okx_base(base)
     inst = f'{obase}-USDT-SWAP'
     cut = int(time.time() * 1000) // BAR_MS * BAR_MS     # 還沒收盤那根不要
-    out = {'inst': inst}
+    out = {'inst': inst, 'src': 'okx'}
 
     candles = _get('/api/v5/market/candles', {'instId': inst, 'bar': '15m', 'limit': str(BARS + 1)})
     out['candles'] = sorted([[int(c[0]), _f(c[1]) * mult, _f(c[2]) * mult, _f(c[3]) * mult, _f(c[4]) * mult]
@@ -222,7 +296,7 @@ def divergence(highs, lows, cvd):
 # ---------------------------------------------------------------- 分析
 def analyze(base: str, raw: dict = None) -> dict:
     import stocks
-    if stocks.is_stock(base):   # 美股、指數：OKX 沒有這種合約，直接回沒有數據（不浪費 OKX 的請求額度）
+    if stocks.is_stock(base):   # 美股、指數：幣安／OKX 都沒有這種合約，直接回沒有數據（不浪費 OKX 的請求額度）
         return {'ok': False, 'error': '美股／指數沒有合約數據（OI、CVD、多空比）'}
     try:
         raw = raw or fetch(base)
@@ -327,7 +401,7 @@ def analyze(base: str, raw: dict = None) -> dict:
         return None if v is None else round(v, 3)
 
     res = {
-        'ok': True, 'source': 'OKX', 'tf': '15m', 'ts': times[-1] + BAR_MS, 'price': closes[-1],
+        'ok': True, 'source': 'binance' if raw.get('src') == 'binance' else 'OKX', 'tf': '15m', 'ts': times[-1] + BAR_MS, 'price': closes[-1],
         'oi': {'state': oi_state, 'chg_1h': r2(oi1), 'chg_4h': r2(oi4), 'chg_24h': r2(oi24), 'mode': oi_mode},
         'price_chg': {'1h': r2(px1), '4h': r2(px4), '24h': r2(px24), 'dir_1h': px_dir},
         'cvd': {'contract': div_c, 'spot': div_s, 'spot_ok': bool(raw.get('spot')), 'div_ver': DIV_VER},
