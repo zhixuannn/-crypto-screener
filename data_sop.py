@@ -48,7 +48,7 @@ PX_FLAT = 0.2               # 價格 1 小時變化在 ±0.2% 內算沒動
 LS_TOL = 0.01               # 多空比變化 1% 內算持平
 ZONE_OI, ZONE_PX = 3.0, 1.0 # 主力建倉區預設：OI 漲 ≥3%、價格變化在 ±1% 內
 FUND_HOT = 0.0005           # 資金費率超過 ±0.05% 算太極端
-STRONG = 3                  # 總分絕對值 ≥ 3 算強
+STRONG = 2                  # 總分絕對值 ≥ 2 算強（OI 不投票之後票變少）
 TR_PX_MOVE, TR_PX_FLAT = 0.5, 0.3   # CVD 趨勢確認：4 小時價格漲跌 ≥0.5% 算有動、±0.3% 內算橫盤
 TR_CVD_SIG = 0.25           # CVD 4 小時變化 ≥ 最近 12 小時波動範圍的 25% 才算「有跟上／有大動」
 CVD_TREND_INFO = {
@@ -537,7 +537,7 @@ def analyze(base: str, raw: dict = None) -> dict:
     return res
 
 
-RULE_VER = 3                # 計分規則版本：3＝CVD 背離只觀察、不計分；合約 CVD 只看同步／橫盤吸收
+RULE_VER = 4                # 計分規則版本：4＝OI 不投票改扣分、多空比「邊漲邊空」不投票；3＝CVD 背離只觀察
 RECENT_BARS = 16            # 背離要在最近 16 根（4 小時）內才算「最近發生」
 
 
@@ -583,17 +583,11 @@ def score_votes(a: dict) -> dict:
         elif k in ('flat_sell_absorb', 'flat_buy_absorb'):
             vote('cvd', '合約 CVD', 1 if k == 'flat_sell_absorb' else -1, CVD_TREND_INFO[k][1], CVD_TREND_INFO[k][0])
     sp = cv.get('spot')     # 現貨 CVD 背離：只觀察、不計分
+    # OI 不再幫多空投票（統計：OI 漲＋價漲其實是在追；OI 降＋價跌多空都容易輸）→ 改成「環境」扣分，見 flags
     oi = a.get('oi') or {}
     pdir = (a.get('price_chg') or {}).get('dir_1h')
-    if oi.get('state') == 'rising' and pdir in ('up', 'down'):
-        vote('oi', 'OI', 1 if pdir == 'up' else -1, '有新資金進場，價格在' + ('漲' if pdir == 'up' else '跌'),
-             '上升＋價' + ('漲' if pdir == 'up' else '跌'))
-    elif oi.get('state') == 'falling' and pdir in ('up', 'down'):
-        vote('oi', 'OI', -1 if pdir == 'up' else 1,
-             '價格漲但 OI 降，上漲不健康（空單在平倉）' if pdir == 'up' else '價格跌但 OI 降，下跌不健康（多單在平倉）',
-             '下降＋價' + ('漲' if pdir == 'up' else '跌'))
     ls = a.get('ls') or {}
-    if ls.get('favors'):
+    if ls.get('favors') and '邊漲邊空' not in (ls.get('read') or ''):   # 「散戶邊漲邊空＝健康」統計不準，不投票
         short = (ls.get('read') or '').split('→')[-1].strip()
         vote('ls', '多空比', sign(ls['favors']), short, short.split('，')[0])
     fr = a.get('funding')
@@ -603,7 +597,9 @@ def score_votes(a: dict) -> dict:
     score = sum(v['pts'] for v in votes)
     bias = 'long' if score > 0 else 'short' if score < 0 else None
     strength = None if not bias else ('strong' if abs(score) >= STRONG else 'weak')
-    return {'votes': votes, 'score': score, 'bias': bias, 'strength': strength, 'rule': RULE_VER,
+    flags = {'oi_drain': oi.get('state') == 'falling' and pdir == 'down',      # 持倉量下降＋價格下跌：錢在離場，多空都難做
+             'cvd_flat': not any(v['k'] == 'cvd' for v in votes)}             # 合約 CVD 沒有方向
+    return {'votes': votes, 'score': score, 'bias': bias, 'strength': strength, 'rule': RULE_VER, 'flags': flags,
             'spot_confirm': bool(bias and sp and sign(sp['dir']) == sign(bias)), 'obs': cvd_obs(a)}
 
 
@@ -621,21 +617,22 @@ def rescore(a: dict) -> dict:
 
 
 # ---------------------------------------------------------------- 分數含數據（測試）
-MIX_BASE_W, MIX_DATA_W, MIX_DATA_BASE = 65, 35, 18   # 3+1 七項縮成 65 分；數據 35 分，從 18 分（中間）開始加減
-MIX_PER_VOTE = MIX_DATA_W / 8                         # 每 1 票約 ±4 分
+MIX_BASE_W, MIX_DATA_W, MIX_DATA_BASE = 80, 20, 12   # 結構 80 分、數據 20 分（從 12 分開始加減）
+MIX_SUPPORT, MIX_OPPOSE = 8, -12                     # 數據方向：支持 +8（滿 20）、反方向 −12（0 分）
+MIX_OI_DRAIN, MIX_CVD_FLAT = -6, -4                  # 持倉量下降＋價跌 −6；CVD 沒方向 −4
 
 
 def _rnd(x):
     return int(math.floor(x + 0.5))
 
 
-def mix_score(total, smax, detail, votes, direction, data_ok) -> dict:
-    """把 3+1 分數跟數據合成一個分數（滿分 100）。votes 的分數是「偏多為正」，這裡換成「跟訊號同方向為正」。"""
+def mix_score(total, smax, detail, votes, direction, data_ok, flags=None) -> dict:
+    """結構分（滿分 100）縮成 80 分＋數據 20 分＝滿分 100。votes 的分數是「偏多為正」。"""
     if total is None or (smax or 0) != 100:
         return None
     items, part = [], 0
     for it in detail or []:
-        if not isinstance(it, dict) or 'k' not in it:
+        if not isinstance(it, dict) or 'k' not in it or not it.get('m'):
             continue
         p = _rnd((it.get('s') or 0) * MIX_BASE_W / 100)
         items.append({'l': it.get('l'), 'n': it.get('n'), 'p': p, 'm': _rnd((it.get('m') or 0) * MIX_BASE_W / 100)})
@@ -643,13 +640,25 @@ def mix_score(total, smax, detail, votes, direction, data_ok) -> dict:
     if not items:
         part = _rnd(total * MIX_BASE_W / 100)
     sgn = 1 if direction == 'long' else -1
-    dv, dsum = [], 0
+    dv, dpart = [], MIX_DATA_BASE
     if data_ok:
-        for v in votes or []:
-            p = _rnd(v['pts'] * sgn * MIX_PER_VOTE)
-            dv.append({'l': v.get('name'), 'n': v.get('st') or v.get('why') or '', 'p': p})
-            dsum += p
-    dpart = max(0, min(MIX_DATA_W, MIX_DATA_BASE + dsum))
+        rel = sum(v['pts'] for v in votes or []) * sgn
+        if rel > 0:
+            dv.append({'l': '數據方向', 'n': '跟訊號同方向', 'p': MIX_SUPPORT})
+            dpart += MIX_SUPPORT
+        elif rel < 0:
+            dv.append({'l': '數據方向', 'n': '跟訊號反方向', 'p': MIX_OPPOSE})
+            dpart += MIX_OPPOSE
+        else:
+            dv.append({'l': '數據方向', 'n': '沒有偏見', 'p': 0})
+        fl = flags or {}
+        if fl.get('oi_drain'):
+            dv.append({'l': '持倉量', 'n': '下降＋價跌（錢在離場）', 'p': MIX_OI_DRAIN})
+            dpart += MIX_OI_DRAIN
+        if fl.get('cvd_flat'):
+            dv.append({'l': 'CVD', 'n': '沒有方向', 'p': MIX_CVD_FLAT})
+            dpart += MIX_CVD_FLAT
+    dpart = max(0, min(MIX_DATA_W, dpart))
     return {'total': max(0, min(100, part + dpart)), 'base_part': part, 'data_part': dpart, 'data_base': MIX_DATA_BASE,
             'items': items, 'data': dv, 'data_ok': bool(data_ok)}
     a = dict(a)
