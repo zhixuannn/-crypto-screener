@@ -165,8 +165,11 @@ def fetch(base: str) -> dict:
     try:
         return fetch_binance(base)
     except Exception as e:
-        logger.info(f'[數據分析] {base} 幣安抓不到，改用 OKX: {e}')
-    return fetch_okx(base)
+        err = f'{type(e).__name__}: {e}'[:160]
+        logger.info(f'[數據分析] {base} 幣安抓不到，改用 OKX: {err}')
+    out = fetch_okx(base)
+    out['bn_err'] = err
+    return out
 
 
 def fetch_okx(base: str) -> dict:
@@ -414,6 +417,8 @@ def analyze(base: str, raw: dict = None) -> dict:
         'zone': {k: (o is not None and p is not None and o >= ZONE_OI and abs(p) <= ZONE_PX)
                  for k, o, p in (('1h', oi1, px1), ('4h', oi4, px4), ('24h', oi24, px24))},
     }
+    if raw.get('bn_err'):
+        res['bn_err'] = raw['bn_err']   # 幣安為什麼沒抓到（查問題用）
     res.update(score_votes(res))
     res['text'] = explain(res)
     return res
