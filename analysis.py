@@ -99,7 +99,8 @@ def _derive(r: dict) -> dict:
         a = json.loads(r['data_sop']) if r['data_sop'] else None
     except Exception:
         a = None
-    for k in ('data_rel', 'data_strength', 'data_score', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h', 'zone4h'):
+    for k in ('data_rel', 'data_strength', 'data_score', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h', 'zone4h',
+              'ls_pos', 'fund_neg', 'liq_dom', 'who'):
         row[k] = None
     if a is not None:
         if not a.get('ok'):
@@ -124,6 +125,21 @@ def _derive(r: dict) -> dict:
             row['quad4h'] = (a.get('quadrant') or {}).get('4h')
             z = (a.get('zone') or {}).get('4h')
             row['zone4h'] = None if z is None else bool(z)
+            # 只記錄的數據（12/28 起才有）
+            lp = a.get('ls_pct')
+            if lp is not None:   # 多空比在自己 7 天歷史的位置：高＝散戶擠多方
+                crowd = 'long' if lp >= 0.9 else 'short' if lp <= 0.1 else None
+                row['ls_pos'] = 'mid' if not crowd else ('same' if crowd == d else 'other')
+            fh = [v for v in (a.get('funding_hist') or []) if v is not None]
+            if len(fh) >= 2:
+                row['fund_neg'] = 'yes' if fh[-1] < 0 and fh[-2] < 0 else 'no'
+            lq = (a.get('liq') or {}).get('1h')
+            if lq:
+                lo_, sh_ = lq
+                side = 'long' if lo_ > 2 * sh_ and lo_ > 0 else 'short' if sh_ > 2 * lo_ and sh_ > 0 else None
+                row['liq_dom'] = 'even' if not side else ('same' if side == d else 'other')
+            if 'who' in a:
+                row['who'] = a.get('who') or 'none'
     return row
 
 
@@ -154,7 +170,7 @@ def load_rows(max_age=60) -> list:
 
 # ---------------------------------------------------------------- 篩選
 LIST_KEYS = ('result', 'retest', 'strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'bias_d', 'bias_6h', 'bias_4h', 'bias_1h',
-             'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h')
+             'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h', 'ls_pos', 'fund_neg', 'liq_dom', 'who')
 BOOL_KEYS = ('bias_done', 'zone4h', 'has_warn')
 
 
@@ -257,11 +273,16 @@ GROUP_LABELS = {
     'ls': {'with': '多空比有利', 'against': '多空比不利', 'neutral': '多空比中性'},
     'funding': {'pos': '資金費率正', 'neg': '資金費率負', 'zero': '資金費率 0'},
     'zone4h': {True: '在主力建倉區', False: '不在'},
+    'ls_pos': {'same': '散戶擠在同一邊（7天高／低檔）', 'other': '散戶擠在對面', 'mid': '多空比在中間'},
+    'fund_neg': {'yes': '資金費率連續負', 'no': '資金費率沒有連續負'},
+    'liq_dom': {'same': '最近 1 小時同方向爆倉多', 'other': '最近 1 小時反方向爆倉多', 'even': '爆倉差不多'},
+    'who': {'up_short_add': '價漲OI增＋費率低（空頭加碼）', 'up_long_chase': '價漲OI增＋費率高（多頭在追）', 'up_normal': '價漲OI增',
+            'down_dip_buyers': '價跌OI增＋散戶抄底', 'down_other': '價跌OI增', 'none': '沒有在加倉'},
     'has_warn': {True: '有警示', False: '沒有警示'},
 }
 GROUP_KEYS = ('retest', 'dir', 'tf', 'strategy', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'lights', 'bias_d', 'bias_6h', 'bias_4h',
               'bias_1h', 'bias_done', 'has_warn', 'warn_n', 'warn_combo', 'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend',
-              'ls', 'funding', 'quad4h', 'zone4h')
+              'ls', 'funding', 'quad4h', 'zone4h', 'ls_pos', 'fund_neg', 'liq_dom', 'who')
 
 
 def group_by(rows: list, key: str) -> list:
