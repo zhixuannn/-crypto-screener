@@ -273,7 +273,7 @@ def _push_new(strategy, symbol, signal, timeframe, score=None):
 
 
 def tf_label(tf, strategy: str = 'xuan') -> str:
-    name = {'liq': '流動性', 'ict': '3+1 ICT', 'lict': '流動性 TV', 'w31': '3+1（全）', 'wlp': '獵豹（全）'}.get(strategy, 'XUAN 3+1')
+    name = {'liq': '流動性', 'ict': '3+1', 'lict': '獵豹', 'w31': '3+1（全）', 'wlp': '獵豹（全）'}.get(strategy, 'XUAN 3+1')
     return f'{name} · {tf or TIMEFRAME}'
 
 
@@ -894,7 +894,7 @@ def handle_ict_alert(symbol, timeframe, direction, entry, sl, tps, candle_time, 
         side = '🟢 做多' if direction == 'long' else '🔴 做空'
         risk_pct = abs(entry - sl) / entry * 100
         fmt = lambda v: f'{v:,.6g}'
-        title = '流動性' if strat == 'lict' else '3+1 ICT'
+        title = '獵豹' if strat == 'lict' else '3+1'
         lines = [f'{title} {side}｜{name} {timeframe}', f'進場：{fmt(entry)}', f'止損：{fmt(sl)}（{risk_pct:.2f}%）']
         lines += [f'TP{i + 1}：{fmt(tp)}' for i, tp in enumerate(tps)]
         notifier.send_telegram_message('\n'.join(lines), share=True)
