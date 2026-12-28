@@ -189,7 +189,7 @@ function loadConfirm() {
         renderConfirm();
     }).catch(function() { box.innerHTML = '<div class="card"><div class="small">載入失敗，重新整理再試一次</div></div>'; });
 }
-function stratName(s) { return ({ liq: '流動性', ict: '3+1 ICT', lict: '獵豹' })[s] || '3+1'; }
+function stratName(s) { return ({ liq: '流動性', ict: '3+1', lict: '獵豹' })[s] || '3+1'; }
 function renderConfirm() {
     var box = document.getElementById('confirmBox'), j = CF.j, o = j.order, L = o.direction === 'long';
     var pending = o.status === 'pending', pl = pending ? cfPlan() : null;
