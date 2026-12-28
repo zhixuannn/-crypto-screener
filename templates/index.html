@@ -608,11 +608,11 @@
             </div>
 
             <div class="section-head first">
-                <span class="sh-left" id="sigTitle">3+1 ICT 訊號（TradingView）</span>
+                <span class="sh-left" id="sigTitle">3+1 訊號（TradingView）</span>
                 <span class="sh-right">
                     <span class="tf-bar list-tf strat-bar">
-                        <button class="strat-btn active" data-strat="ict">3+1 ICT</button>
-                        <button class="strat-btn" data-strat="lict">流動性 TV</button>
+                        <button class="strat-btn active" data-strat="ict">3+1</button>
+                        <button class="strat-btn" data-strat="lict">獵豹</button>
                         <button class="strat-btn" data-strat="w31">3+1（全）</button>
                         <button class="strat-btn" data-strat="wlp">獵豹（全）</button>
                     </span>
@@ -669,8 +669,8 @@
 
             <div class="tf-bar">
                 <span>策略</span>
-                <button class="strat-btn active" data-strat="ict">3+1 ICT</button>
-                <button class="strat-btn" data-strat="lict">流動性 TV</button>
+                <button class="strat-btn active" data-strat="ict">3+1</button>
+                <button class="strat-btn" data-strat="lict">獵豹</button>
                 <button class="strat-btn" data-strat="w31">3+1（全）</button>
                 <button class="strat-btn" data-strat="wlp">獵豹（全）</button>
             </div>
@@ -880,8 +880,8 @@
                     <div class="set-block">
                         <h3>策略</h3>
                         <div class="chips">
-                            <label class="chip"><input type="checkbox" data-pstrat="ict" checked>3+1 ICT</label>
-                            <label class="chip"><input type="checkbox" data-pstrat="lict" checked>流動性 TV</label>
+                            <label class="chip"><input type="checkbox" data-pstrat="ict" checked>3+1</label>
+                            <label class="chip"><input type="checkbox" data-pstrat="lict" checked>獵豹</label>
                             <label class="chip"><input type="checkbox" data-pstrat="w31" checked>3+1（全）</label>
                             <label class="chip"><input type="checkbox" data-pstrat="wlp" checked>獵豹（全）</label>
                         </div>
@@ -899,7 +899,7 @@
                             <input type="number" class="score-in" id="pushMinScore" min="0" max="100" step="1" value="0" inputmode="numeric">
                             <span class="set-hint">/ 100　填 0 ＝不限</span>
                         </div>
-                        <span class="set-hint">分數低於這個的 3+1 ICT／3+1（全）訊號不通知（流動性、獵豹沒有分數，不受影響）</span>
+                        <span class="set-hint">分數低於這個的 3+1／3+1（全）訊號不通知（獵豹不受影響）</span>
                         <div class="chips" style="margin-top:8px">
                             <label class="chip"><input type="radio" name="pushSmode" value="orig" checked>看原本分數</label>
                             <label class="chip"><input type="radio" name="pushSmode" value="mix">看含數據分數（測試）</label>
@@ -2241,7 +2241,7 @@
             if (!box) return;
             var e = (o && o.extra) || {}, base = o && o.win_rate, pts = [];
             var scope = ({ today: '今天', '7d': '近 7 天', '30d': '近 30 天', all: '全部', custom: '自訂範圍' }[currentRange] || '') + '・' +
-                        (currentStrat === 'liq' ? '流動性' : currentStrat === 'ict' ? '3+1 ICT' : currentStrat === 'lict' ? '流動性 TV' : currentStrat === 'w31' ? '3+1（全）' : currentStrat === 'wlp' ? '獵豹（全）' : '3+1') + '・' + (currentTf === 'all' ? '5m＋15m' : currentTf);
+                        (currentStrat === 'liq' ? '流動性' : currentStrat === 'ict' ? '3+1' : currentStrat === 'lict' ? '獵豹' : currentStrat === 'w31' ? '3+1（全）' : currentStrat === 'wlp' ? '獵豹（全）' : '3+1') + '・' + (currentTf === 'all' ? '5m＋15m' : currentTf);
             if (!o || !o.total) { box.innerHTML = '<h3>重點摘要</h3><div class="sub">' + scope + '</div>' + stPt('📭', '這個範圍還沒有已結束的單', null, true); return; }
             // 時段
             var ss = (e.session || []).filter(function(g) { return g.n >= ST_MIN_N && g.win_rate != null; });
@@ -2308,7 +2308,7 @@
         var anState = { f: {}, group: '', meta: null, hist: [], timer: null, inited: false, last: null };
         var AN_DEFS = [
             { sec: '基本' },
-            { k: 'strategy', l: '策略', o: [['ict', '3+1 ICT'], ['lict', '流動性 TV'], ['w31', '3+1（全）'], ['wlp', '獵豹（全）']] },
+            { k: 'strategy', l: '策略', o: [['ict', '3+1'], ['lict', '獵豹'], ['w31', '3+1（全）'], ['wlp', '獵豹（全）']] },
             { k: 'tf', l: '週期', o: [['5m', '5m'], ['15m', '15m']] },
             { k: 'dir', l: '方向', o: [['long', '做多'], ['short', '做空']] },
             { k: 'result', l: '結果', o: [['loss', '❌ 只看虧損（止損）'], ['win', '✅ 只看獲利（止盈）']] },
@@ -3275,7 +3275,7 @@
                 for (var k = 0; k < stratButtons.length; k++) {
                     stratButtons[k].classList.toggle('active', stratButtons[k].getAttribute('data-strat') === currentStrat);
                 }
-                document.getElementById('sigTitle').textContent = currentStrat === 'liq' ? '流動性訊號' : currentStrat === 'ict' ? '3+1 ICT 訊號（TradingView）' : currentStrat === 'lict' ? '流動性訊號（TradingView 新版）' : currentStrat === 'w31' ? '3+1 訊號（全部幣，網站跑 3+1獵豹，只統計）' : currentStrat === 'wlp' ? '獵豹訊號（全部幣，網站跑 3+1獵豹，只統計）' : 'XUAN 3+1 訊號';
+                document.getElementById('sigTitle').textContent = currentStrat === 'liq' ? '流動性訊號' : currentStrat === 'ict' ? '3+1 訊號（TradingView）' : currentStrat === 'lict' ? '獵豹訊號（TradingView）' : currentStrat === 'w31' ? '3+1 訊號（全部幣，網站跑 3+1獵豹，只統計）' : currentStrat === 'wlp' ? '獵豹訊號（全部幣，網站跑 3+1獵豹，只統計）' : 'XUAN 3+1 訊號';
                 fetchAndRender();
             });
         }
