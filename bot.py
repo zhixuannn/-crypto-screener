@@ -395,7 +395,7 @@ def _busy(ex, symbol, direction, skip_id=None):
     return any(o['id'] != skip_id for o in _list("symbol = ? AND direction = ? AND status IN ('working', 'placed')", (symbol, direction)))
 
 
-STRAT_NAME = {'xuan': '3+1', 'liq': '流動性', 'ict': '3+1 ICT', 'lict': '獵豹'}
+STRAT_NAME = {'xuan': '3+1', 'liq': '流動性', 'ict': '3+1', 'lict': '獵豹'}
 
 
 # ---------------------------------------------------------------- 1. 新訊號 → 推播問你
