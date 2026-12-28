@@ -8,7 +8,7 @@ state.pf = { porigin: lsGet('pf_porigin', 'all'), mode: lsGet('pf_mode', 'real')
 state.paper = null; state.paperRisk = 10; state.paperLoading = false;
 
 const PF_MODES = [['real', '真實下單'], ['all', '綜合模式'], ['paper', '紙上驗證']];
-const PF_ORIGINS = [['all', '全部紙上單'], ['ict', '3+1 ICT（TV 警報）'], ['lict', '流動性新版（TV 警報）'], ['old', '其他（網站掃描／舊流動性）']];
+const PF_ORIGINS = [['all', '全部紙上單'], ['ict', '3+1（TV 警報）'], ['lict', '獵豹（TV 警報）'], ['old', '其他（網站掃描／舊流動性）']];
 const orgOf = (t) => { const o = (t.raw || {}).origin; return o === 'ict' || o === 'lict' ? o : 'old'; };
 const isIct = (t) => orgOf(t) !== 'old';
 const PF_RANGES = [['week', '本週'], ['month', '本月'], ['30', '近 30 天'], ['90', '近 90 天'], ['all', '全部'], ['custom', '自訂']];
@@ -69,7 +69,7 @@ PAGES.perf = (page) => {
   const modeNote = {
     real: '你在 BingX 的真實成交（自動同步）加上手動／匯入的交易。',
     paper: st.porigin === 'ict' || st.porigin === 'lict'
-      ? `TradingView「${st.porigin === 'lict' ? 'XUAN 流動性' : '3+1 ICT'}」警報，假設每筆都有下單：每筆固定風險 ${fmt(state.paperRisk)}U，一路抱到 TP3 或止損才結單（同一根 K 棒都碰到算止損），已扣手續費。下面另外列出「只抱到 TP1／TP2／TP3」各自的成績。`
+      ? `TradingView「${st.porigin === 'lict' ? '獵豹' : '3+1'}」警報，假設每筆都有下單：每筆固定風險 ${fmt(state.paperRisk)}U，一路抱到 TP3 或止損才結單（同一根 K 棒都碰到算止損），已扣手續費。下面另外列出「只抱到 TP1／TP2／TP3」各自的成績。`
       : `掃描網站和 TradingView 警報的訊號，假設每筆都有下單：每筆固定風險 ${fmt(state.paperRisk)}U（同一根 K 棒都碰到算停損），已扣手續費。3+1 ICT 的單抱到 TP3 或止損，其他的碰到止盈 +1R、停損 −1R。`,
     all: '真實下單＋紙上驗證加在一起看。紙上單的盈虧是假設的，判斷時記得分開看。',
   }[st.mode];
@@ -110,7 +110,7 @@ PAGES.perf = (page) => {
       return h('tr', {}, h('td', {}, `只抱到 TP${k}（${rr0}R）`), h('td', { class: 'n' }, String(ictClosed.length)),
         h('td', { class: 'n' }, (w / ictClosed.length * 100).toFixed(1) + '%'), h('td', { class: 'n ' + (R >= 0 ? 'gain' : 'loss') }, (R >= 0 ? '+' : '') + R.toFixed(1) + 'R'));
     });
-    page.append(h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('div', {}, h('h2', {}, (st.porigin === 'lict' ? '流動性新版' : '3+1 ICT') + ' 止盈比較 ', h('small', { class: 'pf-en' }, 'TP1 · TP2 · TP3')))),
+    page.append(h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('div', {}, h('h2', {}, (st.porigin === 'lict' ? '獵豹' : '3+1') + ' 止盈比較 ', h('small', { class: 'pf-en' }, 'TP1 · TP2 · TP3')))),
       h('div', { class: 'tbl-wrap' }, h('table', { class: 't' }, h('thead', {}, h('tr', {}, h('th', {}, '出場方式'), h('th', { class: 'n' }, '筆數'), h('th', { class: 'n' }, '勝率'), h('th', { class: 'n' }, '總 R（未扣手續費）'))), h('tbody', {}, rows)))));
   }
 
