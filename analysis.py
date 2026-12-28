@@ -258,7 +258,7 @@ GROUP_LABELS = {
     'dir': {'long': '做多', 'short': '做空'},
     'sess': SESS_NAME,
     'weekday': dict(enumerate(WEEK)),
-    'strategy': {'xuan': '3+1', 'liq': '流動性', 'ict': '3+1 ICT', 'lict': '流動性 TV', 'w31': '3+1（全）', 'wlp': '獵豹（全）'},
+    'strategy': {'xuan': '3+1', 'liq': '流動性', 'ict': '3+1', 'lict': '獵豹', 'w31': '3+1（全）', 'wlp': '獵豹（全）'},
     'bias_d': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
     'bias_6h': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
     'bias_4h': {'with': '順勢', 'against': '逆勢', 'none': '無偏見'},
