@@ -385,6 +385,17 @@ def get_signal(signal_id: int):
         return dict(row) if row else None
 
 
+def signals_missing_snapshot(since_ms: int, until_ms: int) -> list:
+    """這段時間出現、但還沒有盤面紀錄的訊號（例如伺服器剛好重開，背景紀錄沒做完）。"""
+    with _lock:
+        conn = get_connection()
+        rows = conn.execute('SELECT id, symbol, timeframe, candle_time, detected_at, lights, data_sop FROM signals '
+                            'WHERE snapshot IS NULL AND detected_at >= ? AND detected_at <= ? ORDER BY id',
+                            (since_ms, until_ms)).fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+
+
 def set_snapshot(signal_id: int, part: dict):
     """把盤面紀錄合併進這筆訊號（新的欄位蓋掉舊的），並備份到雲端。"""
     with _lock:
