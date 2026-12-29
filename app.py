@@ -1427,6 +1427,8 @@ backfill_retest.start_later(300)
 # 以前記下來的 3+1 訊號用完整 K 線驗算一次，對不上的標成無效（開機 7 分鐘後背景跑）
 import audit_signals
 audit_signals.start_later(420)
+# 盤面紀錄補做：伺服器重開時排隊中的紀錄會不見，開機 90 秒後補一次，之後每 10 分鐘檢查
+threading.Thread(target=snapshot.repair_loop, daemon=True, name='snapshot-repair').start()
 # 自動下單：背景每分鐘檢查結單／作廢（開機 150 秒後才開始，避開 gunicorn 複製程序）
 threading.Thread(target=bot.loop, daemon=True, name='bot').start()
 # 舊數據紀錄改用計分制：等 2 分鐘再跑。開機時 gunicorn 會複製程序，這時如果剛好拿著資料庫的鎖，
