@@ -103,21 +103,27 @@ def compute_lights(symbol: str, ref_ms: int, tfs=None) -> dict:
     return out
 
 
-def _capture_entry(signal_id: int, symbol: str, tf: str, candle_time: int):
+def _capture_entry(signal_id: int, symbol: str, tf: str, candle_time: int,
+                   lights=True, data=True, late_min=0, repaired=False):
     step0 = TF_MS.get(tf, 300_000)
-    try:
-        database.set_lights(signal_id, compute_lights(symbol, candle_time + step0))
-    except Exception as e:
-        logger.warning(f'[紅綠燈] {symbol} 紀錄失敗: {e}')
-    try:   # 數據 SOP 分析（照講義，幣安 15 分鐘，抓不到改 OKX）；每個策略都記，美股／指數沒有合約數據就不記
-        import data_sop
-        import stocks
-        if not stocks.is_stock(symbol):
-            database.set_data_sop(signal_id, data_sop.analyze(symbol.split('/')[0]))
-    except Exception as e:
-        logger.warning(f'[數據分析] {symbol} 紀錄失敗: {e}')
+    if lights:
+        try:
+            database.set_lights(signal_id, compute_lights(symbol, candle_time + step0))
+        except Exception as e:
+            logger.warning(f'[紅綠燈] {symbol} 紀錄失敗: {e}')
+    if data:
+        try:   # 數據 SOP 分析（照講義，幣安 15 分鐘，抓不到改 OKX）；每個策略都記，美股／指數沒有合約數據就不記
+            import data_sop
+            import stocks
+            if not stocks.is_stock(symbol):
+                a = data_sop.analyze(symbol.split('/')[0])
+                if late_min and isinstance(a, dict):
+                    a['late_min'] = late_min      # 補抓的：比訊號晚幾分鐘才抓到
+                database.set_data_sop(signal_id, a)
+        except Exception as e:
+            logger.warning(f'[數據分析] {symbol} 紀錄失敗: {e}')
     try:   # 手機推播：設定「看含數據分數」的人，等數據抓完才發（分數才算得出來）
-        row = database.get_signal(signal_id)
+        row = None if repaired else database.get_signal(signal_id)
         if row and (row.get('strategy') or 'xuan') == 'xuan':
             import push
             mx = database.mix_for_row(row)
@@ -138,6 +144,10 @@ def _capture_entry(signal_id: int, symbol: str, tf: str, candle_time: int):
     except Exception as e:
         logger.warning(f'[盤面] {symbol} {tf} K 線抓不到: {e}')
     snap['data'] = market_data(symbol)
+    if repaired:
+        snap['repaired'] = True
+        if late_min:
+            snap['late_min'] = late_min
     database.set_snapshot(signal_id, snap)
 
 
@@ -159,6 +169,45 @@ def capture_entry(signal_id, symbol, tf, candle_time):
 def capture_exit(signal_id, symbol, tf, candle_time, closed_at):
     if signal_id:
         _pool.submit(_safe, _capture_exit, signal_id, symbol, tf or '5m', candle_time, closed_at)
+
+
+# ---- 補紀錄：伺服器重開（免費方案記憶體不夠會被重開）時，排隊中的盤面紀錄會不見 → 開機後、之後每 10 分鐘補一次
+REPAIR_LOOKBACK_MS = 6 * 3_600_000      # 只補 6 小時內的訊號
+REPAIR_DATA_MAX_MS = 30 * 60_000        # 數據（OI／CVD…）只在訊號後 30 分鐘內補，太晚抓的不是當下的數據，寧可留空
+REPAIR_MIN_AGE_MS = 3 * 60_000          # 剛出 3 分鐘內的不碰（正常流程還在跑）
+_repair_tried = {}
+
+
+def repair_missing():
+    now = int(time.time() * 1000)
+    try:
+        rows = database.signals_missing_snapshot(now - REPAIR_LOOKBACK_MS, now - REPAIR_MIN_AGE_MS)
+    except Exception as e:
+        logger.warning(f'[盤面補紀錄] 查詢失敗: {e}')
+        return 0
+    n = 0
+    for r in rows:
+        sid = r['id']
+        if _repair_tried.get(sid, 0) >= 2:   # 補過兩次還是不行就算了
+            continue
+        _repair_tried[sid] = _repair_tried.get(sid, 0) + 1
+        late = now - int(r.get('detected_at') or now)
+        need_data = not r.get('data_sop') and late <= REPAIR_DATA_MAX_MS
+        logger.info(f'[盤面補紀錄] #{sid} {r["symbol"]}（晚了 {late // 60000} 分鐘，數據{"要補" if need_data else "不補"}）')
+        _pool.submit(_safe, _capture_entry, sid, r['symbol'], r.get('timeframe') or '5m', r['candle_time'],
+                     not r.get('lights'), need_data, max(1, late // 60000), True)
+        n += 1
+    return n
+
+
+def repair_loop(first_delay=90, every=600):
+    time.sleep(first_delay)
+    while True:
+        try:
+            repair_missing()
+        except Exception as e:
+            logger.warning(f'[盤面補紀錄] 失敗: {e}')
+        time.sleep(every)
 
 
 def _safe(fn, *args):
