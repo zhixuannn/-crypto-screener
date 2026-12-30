@@ -140,6 +140,12 @@ def _derive(r: dict) -> dict:
                 row['liq_dom'] = 'even' if not side else ('same' if side == d else 'other')
             if 'who' in a:
                 row['who'] = a.get('who') or 'none'
+    # 新版數據 SOP（12/31 起）：1 分 K 聚合 CVD 組合、超級趨勢、聚合 OI、訂單簿、資金費率
+    for k in ('cvd2', 'st', 'oi1m', 'depth', 'fund2'):
+        row[k] = None
+    if a is not None and isinstance(a.get('v2'), dict):
+        import sop2
+        row.update(sop2.tags(a['v2'], d))
     return row
 
 
@@ -178,7 +184,8 @@ def load_rows(max_age=60) -> list:
 
 # ---------------------------------------------------------------- 篩選
 LIST_KEYS = ('result', 'retest', 'strategy', 'tf', 'dir', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'bias_d', 'bias_6h', 'bias_4h', 'bias_1h',
-             'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h', 'ls_pos', 'fund_neg', 'liq_dom', 'who')
+             'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'quad4h', 'ls_pos', 'fund_neg', 'liq_dom', 'who',
+             'cvd2', 'st', 'oi1m', 'depth', 'fund2')
 BOOL_KEYS = ('bias_done', 'zone4h', 'has_warn')
 
 
@@ -287,10 +294,15 @@ GROUP_LABELS = {
     'who': {'up_short_add': '價漲OI增＋費率低（空頭加碼）', 'up_long_chase': '價漲OI增＋費率高（多頭在追）', 'up_normal': '價漲OI增',
             'down_dip_buyers': '價跌OI增＋散戶抄底', 'down_other': '價跌OI增', 'none': '沒有在加倉'},
     'has_warn': {True: '有警示', False: '沒有警示'},
+    'cvd2': {'trend': '順勢馬刺（現貨、合約同向）', 'spur': '馬刺（現貨同向、合約反向）', 'against': 'CVD 逆勢', 'other': 'CVD 其他'},
+    'st': {'with': '超級趨勢順勢', 'against': '超級趨勢逆勢'},
+    'oi1m': {'up': '聚合 OI 增加', 'down': '聚合 OI 減少', 'flat': '聚合 OI 持平'},
+    'depth': {'with': '訂單簿同方向', 'against': '訂單簿反方向', 'even': '訂單簿差不多'},
+    'fund2': {'other': '費率：對面擁擠', 'same': '費率：同邊擁擠', 'normal': '費率正常'},
 }
 GROUP_KEYS = ('retest', 'dir', 'tf', 'strategy', 'symbol', 'sess', 'weekday', 'hour', 'score_bucket', 'score_mix_bucket', 'lights', 'bias_d', 'bias_6h', 'bias_4h',
               'bias_1h', 'bias_done', 'has_warn', 'warn_n', 'warn_combo', 'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend',
-              'ls', 'funding', 'quad4h', 'zone4h', 'ls_pos', 'fund_neg', 'liq_dom', 'who')
+              'ls', 'funding', 'quad4h', 'zone4h', 'ls_pos', 'fund_neg', 'liq_dom', 'who', 'cvd2', 'st', 'oi1m', 'depth', 'fund2')
 
 
 def group_by(rows: list, key: str) -> list:
