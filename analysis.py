@@ -151,18 +151,26 @@ def load_rows(max_age=60) -> list:
     q = ("SELECT id, symbol, direction, entry_price, sl_price, tp_price, status, total_score, score_max, score_detail, "
          "lights, candle_time, detected_at, closed_at, warning, data_sop, mfe_r, mae_r, timeframe, strategy, retest "
          "FROM signals WHERE status IN ('tp_hit', 'sl_hit') ORDER BY closed_at")
+    rows = []
+    # 一筆一筆讀、讀完就整理成小資料（不要一次把幾千筆完整數據 JSON 全部載進記憶體）
     with database._lock:
         conn = database.get_connection()
-        raw = conn.execute(q).fetchall()
-        conn.close()
-    rows = []
-    for r in raw:
-        if database.stats_excluded(r['symbol']):   # 已經拿掉的幣不算
-            continue
         try:
-            rows.append(_derive(dict(r)))
-        except Exception as e:
-            logger.debug(f'[績效分析] 第 {r["id"]} 筆整理失敗: {e}')
+            cur = conn.execute(q)
+            while True:
+                chunk = cur.fetchmany(200)
+                if not chunk:
+                    break
+                for r in chunk:
+                    if database.stats_excluded(r['symbol']):   # 已經拿掉的幣不算
+                        continue
+                    try:
+                        rows.append(_derive(dict(r)))
+                    except Exception as e:
+                        logger.debug(f'[績效分析] 第 {r["id"]} 筆整理失敗: {e}')
+                del chunk
+        finally:
+            conn.close()
     with _cache_lock:
         _cache['rows'], _cache['t'] = rows, time.time()
     return rows
