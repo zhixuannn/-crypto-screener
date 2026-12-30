@@ -440,6 +440,8 @@ def set_data_sop(signal_id: int, analysis: dict):
                  'v': [[v.get('k'), v.get('name'), v.get('pts'), v.get('st') or '', v.get('why') or ''] for v in analysis.get('votes') or []]}
     elif analysis:
         brief = {'b': None, 'h': '數據無資料', 's': [analysis.get('error') or '抓不到'], 'na': True}
+    if brief is not None and analysis and isinstance(analysis.get('v2'), dict):
+        brief['v2'] = analysis['v2']      # 新版數據 SOP 的狀態（分數每次重算）
     with _lock:
         conn = get_connection()
         conn.execute('UPDATE signals SET data_sop = ?, data_brief = ? WHERE id = ?',
@@ -686,7 +688,8 @@ def mix_for_row(r):
         a = json.loads(r['data_sop']) if r['data_sop'] else None
         ok = bool(a and a.get('ok'))
         sv = data_sop.score_votes(a) if ok else {}
-        return data_sop.mix_score(r['total_score'], r['score_max'], detail, sv.get('votes') or [], r['direction'], ok, sv.get('flags'))
+        return data_sop.mix_score(r['total_score'], r['score_max'], detail, sv.get('votes') or [], r['direction'], ok, sv.get('flags'),
+                                  v2=a.get('v2') if a else None)
     except Exception:
         return None
 
