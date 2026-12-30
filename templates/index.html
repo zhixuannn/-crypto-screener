@@ -1417,6 +1417,20 @@
             return '<button type="button" class="ds-chip ' + rel + '" data-ds="' + s.id + '" title="' + escapeHtml(dsHead(rel, b)) + '">' + word + '</button>';
         }
         // 完整分析（查幣頁、訊號「看完整分析」共用）。direction 有給的話，結論會說跟訊號同不同方向
+        // 查幣：新版數據 SOP（跟訊號打分一樣的 5 項），做多／做空各一欄
+        function lkSop2Html(x) {
+            if (!x || !x.long) return '';
+            var t = new Date(x.candle_time + 5 * 60000);
+            var hhmm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+            var col = function(side, label) {
+                var d = x[side], cls = d.total >= 14 ? 'sup' : d.total <= 7 ? 'opp' : 'none';
+                return '<div class="ds-box ' + cls + '" style="flex:1;min-width:240px"><div class="ds-h">' + label + '　數據 ' + d.total + '/20</div>' +
+                    d.items.map(function(i) { return escapeHtml(i.l) + ' <b>' + i.p + '/' + i.m + '</b>　' + escapeHtml(i.n || ''); }).join('<br>') + '</div>';
+            };
+            return '<div class="ds-wrap"><div class="ds-full"><h3>數據（新版 SOP）</h3>' +
+                '<div style="display:flex;gap:12px;flex-wrap:wrap">' + col('long', '如果做多') + col('short', '如果做空') + '</div>' +
+                '<div class="ds-foot">看最近一根資料齊的 5 分 K（到 ' + hhmm + ' 收盤）：1 分 K 聚合 CVD／OI、5 分 K 超級趨勢、BingX 訂單簿、資金費率。</div></div></div>';
+        }
         function dsFullHtml(a, direction, title) {
             if (!a) return '<div class="ds-full"><h3>數據分析</h3><div class="ds-foot">這筆沒有數據紀錄（新版上線前的訊號）。</div></div>';
             if (!a.ok) return '<div class="ds-full"><h3>數據分析</h3><div class="ds-foot">— ' + escapeHtml(a.error || '無資料') + '</div></div>';
@@ -3178,6 +3192,7 @@
                 '</div>' + openHtml +
                 (r.incomplete ? '<div class="lk-open" style="border-color:var(--short);background:var(--short-soft)">⚠️ 這次有部分 K 線沒抓到（BingX 剛好忙線），所以有些燈號或欄位是空的。再按一次「查詢」就會重抓。</div>' : '') +
                 tiles +
+                lkSop2Html(r.sop2) +
                 '<div class="ds-wrap">' + dsFullHtml(r.data_sop, null, '數據分析｜' + r.base) + '</div>' +
                 '<div class="score-pair">' + lkScoreCol('long', r.score_long) + lkScoreCol('short', r.score_short) + '</div>' +
                 '<div class="lk-note">這是「如果現在進場」的試算，不是訊號，也不會被記錄或發通知。' +
