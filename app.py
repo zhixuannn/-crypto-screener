@@ -3,6 +3,7 @@ XUAN 3+1 BingX 訊號掃描網站 (狀態持久化版)
 """
 
 import os
+import memwatch   # 越早越好：限制記憶體池
 import time
 import datetime
 import logging
@@ -1366,6 +1367,25 @@ def health():
     return {'status': 'ok'}
 
 
+@app.route('/api/mem')
+def api_mem():
+    """目前記憶體用量（Render 免費方案上限 512MB）＋最近 4 小時的紀錄。"""
+    return jsonify(memwatch.status())
+
+
+@app.after_request
+def _mem_after(resp):
+    # 比較吃記憶體的網址跑完：整理一次並記下用量
+    p = request.path
+    if p.startswith('/api/analysis') or (p == '/api/data' and request.args.get('range') not in (None, 'today')):
+        try:
+            memwatch.trim()
+            memwatch.note(p + ('?' + request.query_string.decode()[:60] if request.query_string else ''))
+        except Exception:
+            pass
+    return resp
+
+
 def start_scheduler():
     scheduler = BackgroundScheduler()
     scheduler.add_job(scan_market, 'interval', minutes=SCAN_INTERVAL_MINUTES, id='scan_market_job')
@@ -1427,6 +1447,8 @@ backfill_retest.start_later(300)
 # 以前記下來的 3+1 訊號用完整 K 線驗算一次，對不上的標成無效（開機 7 分鐘後背景跑）
 import audit_signals
 audit_signals.start_later(420)
+# 記憶體看門狗：每 2 分鐘整理一次、記下用量（/api/mem 看得到）
+threading.Thread(target=memwatch.loop, daemon=True, name='memwatch').start()
 # 盤面紀錄補做：伺服器重開時排隊中的紀錄會不見，開機 90 秒後補一次，之後每 10 分鐘檢查
 threading.Thread(target=snapshot.repair_loop, daemon=True, name='snapshot-repair').start()
 # 自動下單：背景每分鐘檢查結單／作廢（開機 150 秒後才開始，避開 gunicorn 複製程序）
