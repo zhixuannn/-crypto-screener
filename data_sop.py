@@ -175,12 +175,31 @@ _cz_block = [0.0, '']          # 暫停到幾點、原因（429 照 Retry-After 
 _cz_mk = {'t': 0, 'fut': {}, 'spot': {}}   # 幣安市場清單：交易所代號 → Coinalyze 代號
 
 
+_cz_calls = []                 # 最近 60 秒每次呼叫的時間（一個代號算一次）
+CZ_PER_MIN = 36                # 官方上限 40 次／分鐘，留一點餘裕
+
+
+def _cz_wait(n):
+    """排隊：最近 60 秒已經用掉的次數＋這次要用的，超過上限就等（最多等 60 秒）。"""
+    for _ in range(120):
+        with _cz_lock:
+            now = time.time()
+            while _cz_calls and now - _cz_calls[0] > 60:
+                _cz_calls.pop(0)
+            if len(_cz_calls) + n <= CZ_PER_MIN:
+                _cz_calls.extend([now] * n)
+                return
+            wait = 60 - (now - _cz_calls[0]) + 0.2
+        time.sleep(min(max(wait, 0.5), 5))
+
+
 def _cz_get(path, params):
     if not CZ_KEY:
         raise RuntimeError('沒有設定 COINALYZE_API_KEY')
     with _cz_lock:
         if time.time() < _cz_block[0]:
             raise RuntimeError(f'Coinalyze 暫停中：{_cz_block[1]}')
+    _cz_wait(max(1, len(str((params or {}).get('symbols') or 'x').split(','))))
     r = _session.get(CZ + path, params=params, headers={'api_key': CZ_KEY}, timeout=10)
     if r.status_code == 429:
         try:
@@ -671,8 +690,9 @@ def _rnd(x):
     return int(math.floor(x + 0.5))
 
 
-def mix_score(total, smax, detail, votes, direction, data_ok, flags=None) -> dict:
-    """結構分（滿分 100）縮成 80 分＋數據 20 分＝滿分 100。votes 的分數是「偏多為正」。"""
+def mix_score(total, smax, detail, votes, direction, data_ok, flags=None, v2=None) -> dict:
+    """結構分（滿分 100）縮成 80 分＋數據 20 分＝滿分 100。votes 的分數是「偏多為正」。
+    有新版數據 SOP（v2）的訊號，數據 20 分改用新版打（sop2.score）；舊訊號照舊規則。"""
     if total is None or (smax or 0) != 100:
         return None
     items, part = [], 0
@@ -684,6 +704,12 @@ def mix_score(total, smax, detail, votes, direction, data_ok, flags=None) -> dic
         part += p
     if not items:
         part = _rnd(total * MIX_BASE_W / 100)
+    if isinstance(v2, dict):
+        import sop2
+        dv, dpart = sop2.score(v2, direction)
+        dpart = max(0, min(MIX_DATA_W, dpart or 0))
+        return {'total': max(0, min(100, part + dpart)), 'base_part': part, 'data_part': dpart, 'data_base': 0,
+                'items': items, 'data': dv, 'data_ok': True, 'v2': True}
     sgn = 1 if direction == 'long' else -1
     dv, dpart = [], MIX_DATA_BASE
     if data_ok:
