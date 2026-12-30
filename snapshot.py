@@ -115,11 +115,22 @@ def _capture_entry(signal_id: int, symbol: str, tf: str, candle_time: int,
         try:   # 數據 SOP 分析（照講義，幣安 15 分鐘，抓不到改 OKX）；每個策略都記，美股／指數沒有合約數據就不記
             import data_sop
             import stocks
-            if not stocks.is_stock(symbol):
-                a = data_sop.analyze(symbol.split('/')[0])
-                if late_min and isinstance(a, dict):
-                    a['late_min'] = late_min      # 補抓的：比訊號晚幾分鐘才抓到
-                database.set_data_sop(signal_id, a)
+            is_stock = stocks.is_stock(symbol)
+            a = None if is_stock else data_sop.analyze(symbol.split('/')[0])
+            if not isinstance(a, dict):
+                a = {'ok': False, 'error': '美股／指數沒有合約數據'} if is_stock else {'ok': False, 'error': '抓不到'}
+            if late_min:
+                a['late_min'] = late_min      # 補抓的：比訊號晚幾分鐘才抓到
+            try:   # 新版數據 SOP（1 分 K 聚合 CVD／OI、超級趨勢、訂單簿、資金費率）：1 分 K 要等收盤後約 1 分鐘才抓得到
+                import sop2
+                wait = candle_time + TF_MS.get(tf, 300_000) + 70_000 - int(time.time() * 1000)
+                if 0 < wait < 120_000:
+                    time.sleep(wait / 1000)
+                a['v2'] = sop2.collect(symbol, candle_time, tf, funding=a.get('funding') if a.get('ok') else None,
+                                       live=late_min <= 5)
+            except Exception as e:
+                logger.warning(f'[數據新版] {symbol} 紀錄失敗: {e}')
+            database.set_data_sop(signal_id, a)
         except Exception as e:
             logger.warning(f'[數據分析] {symbol} 紀錄失敗: {e}')
     try:   # 手機推播：設定「看含數據分數」的人，等數據抓完才發（分數才算得出來）
