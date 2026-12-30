@@ -385,7 +385,7 @@ def api_ai():
     try:
         r = requests.post('https://api.anthropic.com/v1/messages', timeout=120, headers={
             'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
-            json={'model': os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-4-5'), 'max_tokens': 2000,
+            json={'model': os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-5-6'), 'max_tokens': 2000,
                   'messages': [{'role': 'user', 'content': prompt}]})
         if r.status_code >= 400:
             return _err(f'AI 服務回傳錯誤 {r.status_code}：{r.text[:200]}', 502)
