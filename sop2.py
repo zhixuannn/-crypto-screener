@@ -206,7 +206,7 @@ def _depth(symbol):
 
 
 # ---------------------------------------------------------------- 收集（訊號出現後約 1 分鐘呼叫）
-def collect(symbol, candle_time, tf='5m', funding=None, live=True):
+def collect(symbol, candle_time, tf='5m', funding=None, live=True, wait=True):
     """回傳狀態 dict；每一項抓不到就是 None。live=False（補抓太晚）就不抓訂單簿。"""
     base = symbol.split('/')[0]
     v = {'ver': VER, 'ts': int(time.time() * 1000)}
@@ -226,7 +226,7 @@ def collect(symbol, candle_time, tf='5m', funding=None, live=True):
             for _ in range(2):          # 1 分 K 剛收盤可能還沒進 Coinalyze：不夠 5 根就等 30 秒再抓一次
                 f = _cvd(fs, t0, t1)
                 s = _cvd(ss, t0, t1)
-                if (f is None or f[2] >= nb) and (s is None or s[2] >= nb):
+                if not wait or ((f is None or f[2] >= nb) and (s is None or s[2] >= nb)):
                     break
                 time.sleep(30)
             if f:
@@ -336,3 +336,13 @@ def tags(v, direction):
         crowd = -1 if f < 0 else (1 if f > FUND_BASE else 0)
         out['fund2'] = 'normal' if crowd == 0 else ('other' if crowd == -s else 'same')
     return out
+
+
+def lookup_view(symbol, funding=None):
+    """查幣用：看「最近一根資料已經齊的 5 分 K」（收盤超過 70 秒），做多、做空各打一次分。"""
+    now = int(time.time() * 1000)
+    ct = (now - 70_000) // 300_000 * 300_000 - 300_000
+    v = collect(symbol, ct, '5m', funding=funding, live=True, wait=False)
+    items_l, tot_l = score(v, 'long')
+    items_s, tot_s = score(v, 'short')
+    return {'candle_time': ct, 'v2': v, 'long': {'items': items_l, 'total': tot_l}, 'short': {'items': items_s, 'total': tot_s}}
