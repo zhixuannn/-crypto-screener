@@ -148,6 +148,13 @@ def lookup(raw_symbol: str) -> dict:
         okx = f_okx.result()
         sop = f_sop.result()
 
+    sop2v = None
+    try:   # 新版數據 SOP（跟訊號一樣的 5 項，看最近一根資料齊的 5 分 K）
+        import sop2
+        sop2v = sop2.lookup_view(symbol, funding=sop.get('funding') if isinstance(sop, dict) and sop.get('ok') else None)
+    except Exception as e:
+        logger.warning(f'[查幣] {base} 新版數據 SOP 失敗: {e}')
+
     now_ms = int(time.time() * 1000)
     candles = inputs['candles']
     hour = bias.tw_hour(now_ms)
@@ -200,6 +207,7 @@ def lookup(raw_symbol: str) -> dict:
         'market': {'funding_rate': market.get('funding_rate'), 'open_interest': market.get('open_interest')},
         'okx': okx,
         'data_sop': sop,
+        'sop2': sop2v,
         'incomplete': inputs['incomplete'],
         'cached': False,
         'ts': now_ms,
