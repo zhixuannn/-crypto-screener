@@ -586,6 +586,9 @@ document.getElementById('dbody').addEventListener('change', function(ev) {
 loadConfirm(); loadState(); loadFilters(); loadSizing(); loadDir();
 
 setInterval(loadState, 30000);
+// 方向規則每分鐘重抓一次：網頁開著過了早上 8:00，「今日換偏見」也會自己變回「跟著偏見」
+setInterval(function() { if (document.visibilityState === 'visible') loadDir(); }, 60000);
+document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') loadDir(); });
 
 </script>
 {% endif %}
