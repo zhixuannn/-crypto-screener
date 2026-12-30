@@ -1,0 +1,338 @@
+"""
+數據 SOP 新版（2026/12/31 起）：照使用者的看盤 SOP 打數據分（20 分），取代舊的 15 分鐘數據規則。
+
+看「訊號那一根 5 分 K」＝裡面的 5 根 1 分 K：
+  ① 聚合合約 CVD、聚合現貨 CVD（Coinalyze：幣安、OKX、Bybit、Bitget… 加總，換成美元）
+     兩條一起看（以做多為例，做空反過來）：
+       順勢馬刺：現貨↑＋合約↑ 8 分｜馬刺（會爆空）：現貨↑＋合約↓ 4 分｜逆勢：現貨↓＋合約↓ 0 分｜其他 2 分
+  ② 超級趨勢（5 分 K，ATR 10、倍數 3，跟 TradingView 一樣）：跟訊號同方向 5 分
+  ③ 聚合 OI（同一段 5 分鐘）：增加（有人開倉）3 分
+  ④ 訂單簿深度差值（BingX，現價上下 5% 內：買單 − 賣單，訊號當下抓一次）：跟訊號同方向 2 分
+  ⑤ 資金費率：做多時負的 2 分、正常（0～0.01%）1 分、偏高 0 分（做空反過來）
+抓不到的項目給中間分。狀態存在 data_sop['v2']，分數每次用 score() 重算（之後改配分，舊紀錄也會跟著用新配分）。
+"""
+import logging
+import time
+
+import exchange_client
+import stocks
+
+logger = logging.getLogger(__name__)
+
+VER = 1
+ST_ATR, ST_MULT = 10, 3.0
+BAR1 = 60_000
+WIN_BARS = 5                    # 訊號那根 5 分 K＝5 根 1 分 K
+CVD_FLAT = 0.05                 # CVD 變化不到這段成交量的 5% → 持平
+OI_FLAT = 0.0002                # OI 變化不到 0.02% → 持平
+DEPTH_PCT = 0.05                # 訂單簿看現價上下 5%
+DEPTH_FLAT = 0.05               # 買賣差不到 5% → 差不多
+FUND_BASE = 0.0001              # 0.01%：一般正常的資金費率
+
+FUT_EX = ('binance', 'okx', 'bybit', 'bitget')
+SPOT_EX = ('binance', 'okx', 'bybit', 'coinbase')
+_mk = {'t': 0, 'fut': {}, 'spot': {}}
+
+# 配分（l 名稱、m 滿分、mid 抓不到時給的中間分）
+W = {'cvd': (8, 4), 'st': (5, 3), 'oi': (3, 2), 'depth': (2, 1), 'fund': (2, 1)}
+
+
+# ---------------------------------------------------------------- Coinalyze 市場清單（多家交易所）
+# 注意：Coinalyze 一個代號算一次呼叫（每分鐘 40 次），所以每家交易所只挑一個市場（USDT 優先）
+_QUOTE_RANK = {'USDT': 0, 'USDC': 1, 'USD': 2}
+
+
+def _pick(lst, ex_names, want_ex, perp):
+    out = {}      # base → {交易所: (排名, 代號, 成交量單位)}
+    for m in lst or []:
+        n = ex_names.get(m.get('exchange'), '')
+        e = next((x for x in want_ex if n.startswith(x)), None)
+        q = (m.get('quote_asset') or '').upper()
+        if not e or q not in _QUOTE_RANK or m.get('has_buy_sell_data') is False:
+            continue
+        if perp and (not m.get('is_perpetual') or (m.get('margined') or 'STABLE') != 'STABLE'):
+            continue
+        base = (m.get('base_asset') or '').upper()
+        cur = out.setdefault(base, {}).get(e)
+        rank = _QUOTE_RANK[q]
+        if cur is None or rank < cur[0]:
+            out[base][e] = (rank, m['symbol'], (m.get('oi_lq_vol_denominated_in') or 'BASE_ASSET').upper())
+    return {b: {e: (v[1], v[2]) for e, v in d.items()} for b, d in out.items()}
+
+
+def _markets():
+    import data_sop
+    if time.time() - _mk['t'] < 12 * 3600 and _mk['fut']:
+        return _mk
+    ex = {x.get('code'): (x.get('name') or '').lower().replace(' ', '') for x in data_sop._cz_get('/exchanges', {}) or []}
+    fut = _pick(data_sop._cz_get('/future-markets', {}), ex, FUT_EX, True)
+    spot = {}
+    try:
+        spot = _pick(data_sop._cz_get('/spot-markets', {}), ex, SPOT_EX, False)
+    except Exception as e:
+        logger.info(f'[數據新版] 現貨清單抓不到: {e}')
+    _mk.update(t=time.time(), fut=fut, spot=spot)
+    return _mk
+
+
+def _syms(lst, base):
+    """→ {Coinalyze 代號: 成交量單位}，每家交易所一個。"""
+    import data_sop
+    plain = data_sop.okx_base(base)[0].upper()
+    for k in (base.upper(), plain, '1000' + plain):
+        if lst.get(k):
+            return {sym: den for sym, den in lst[k].values()}
+    return {}
+
+
+def _cvd(syms, t0, t1):
+    """t0～t1（毫秒，含頭不含尾）每根 1 分 K 的（2×主動買 − 總量）換成美元加總 → (CVD 變化美元, 總成交額美元, 有幾根)。"""
+    import data_sop
+    if not syms:
+        return None
+    rows = data_sop._cz_get('/ohlcv-history', {'symbols': ','.join(syms), 'interval': '1min',
+                                                'from': t0 // 1000 - 60, 'to': t1 // 1000 + 60}) or []
+    delta = vol = 0.0
+    bars = set()
+    for r in rows:
+        usd = (syms.get(r.get('symbol')) or 'BASE_ASSET') != 'BASE_ASSET'    # 有的市場成交量本來就是美元
+        for h in r.get('history') or []:
+            t = int(h['t']) * 1000
+            if not (t0 <= t < t1) or h.get('bv') is None:
+                continue
+            k = 1.0 if usd else (data_sop._f(h.get('c')) or 0)
+            v = data_sop._f(h.get('v')) or 0
+            bv = data_sop._f(h.get('bv')) or 0
+            delta += (2 * bv - v) * k
+            vol += v * k
+            bars.add(t)
+    if not bars:
+        return None
+    return delta, vol, len(bars)
+
+
+def _oi(syms, t0, t1):
+    """訊號前一根 1 分 K 收盤 → 訊號那根最後一根 1 分 K 收盤，OI（美元）加總的變化 %。"""
+    import data_sop
+    if not syms:
+        return None
+    rows = data_sop._cz_get('/open-interest-history', {'symbols': ','.join(syms), 'interval': '1min', 'convert_to_usd': 'true',
+                                                        'from': t0 // 1000 - 180, 'to': t1 // 1000 + 60}) or []
+    a = b = 0.0
+    n = 0
+    for r in rows:
+        h = {int(x['t']) * 1000: data_sop._f(x.get('c')) for x in r.get('history') or []}
+        va, vb = h.get(t0 - BAR1), h.get(t1 - BAR1)
+        if va and vb:
+            a += va
+            b += vb
+            n += 1
+    if not n or a <= 0:
+        return None
+    return (b - a) / a, b, n
+
+
+def _dir(x, flat):
+    return 0 if x is None or abs(x) < flat else (1 if x > 0 else -1)
+
+
+# ---------------------------------------------------------------- 超級趨勢（跟 TradingView ta.supertrend 一樣）
+def supertrend_dir(candles, factor=ST_MULT, period=ST_ATR):
+    """candles: [[t,o,h,l,c],...]（舊到新）→ 最後一根的方向：1＝綠線（多）、-1＝紅線（空）。"""
+    if len(candles) < period + 2:
+        return None
+    atr = None
+    trs = []
+    up_prev = dn_prev = st_prev = None
+    d = None
+    prev_close = None
+    for i, (t, o, h, l, c) in enumerate(candles):
+        tr = h - l if prev_close is None else max(h - l, abs(h - prev_close), abs(l - prev_close))
+        trs.append(tr)
+        if atr is None:
+            if len(trs) == period:
+                atr = sum(trs) / period
+        else:
+            atr = (atr * (period - 1) + tr) / period
+        if atr is None:
+            prev_close = c
+            continue
+        src = (h + l) / 2
+        up, dn = src - factor * atr, src + factor * atr
+        if up_prev is not None:
+            up = up if (up > up_prev or prev_close < up_prev) else up_prev
+            dn = dn if (dn < dn_prev or prev_close > dn_prev) else dn_prev
+        if st_prev is None:
+            d = 1          # TradingView 第一根當空方
+        elif st_prev == dn_prev:
+            d = -1 if c > dn else 1
+        else:
+            d = 1 if c < up else -1
+        st_prev = up if d == -1 else dn
+        up_prev, dn_prev, prev_close = up, dn, c
+    return None if d is None else (1 if d == -1 else -1)
+
+
+def _supertrend(symbol, candle_time):
+    ex = exchange_client.get_exchange()
+    step = 300_000
+    raw = ex.fetch_ohlcv(symbol, timeframe='5m', since=candle_time - 200 * step, limit=210) or []
+    c = [[int(x[0]), x[1], x[2], x[3], x[4]] for x in raw if int(x[0]) <= candle_time]
+    if not c or c[-1][0] != candle_time:
+        return None
+    return supertrend_dir(c)
+
+
+# ---------------------------------------------------------------- 訂單簿深度差值（BingX，現價上下 5%）
+def _depth(symbol):
+    ex = exchange_client.get_exchange()
+    ob = ex.fetch_order_book(symbol, limit=1000)
+    bids, asks = ob.get('bids') or [], ob.get('asks') or []
+    if not bids or not asks:
+        return None
+    mid = (bids[0][0] + asks[0][0]) / 2
+    try:
+        cs = float((ex.market(symbol) or {}).get('contractSize') or 1)
+    except Exception:
+        cs = 1.0
+    b = sum(p * q * cs for p, q, *_ in bids if p >= mid * (1 - DEPTH_PCT))
+    a = sum(p * q * cs for p, q, *_ in asks if p <= mid * (1 + DEPTH_PCT))
+    lo = min(p for p, *_ in bids) if bids else mid
+    hi = max(p for p, *_ in asks) if asks else mid
+    reach = min(mid - lo, hi - mid) / mid      # 實際抓到的深度（BingX 最多 1000 檔，可能不到 5%）
+    if a + b <= 0:
+        return None
+    return {'bid': round(b), 'ask': round(a), 'r': round((b - a) / (a + b), 4), 'reach': round(min(reach, DEPTH_PCT) * 100, 2)}
+
+
+# ---------------------------------------------------------------- 收集（訊號出現後約 1 分鐘呼叫）
+def collect(symbol, candle_time, tf='5m', funding=None, live=True):
+    """回傳狀態 dict；每一項抓不到就是 None。live=False（補抓太晚）就不抓訂單簿。"""
+    base = symbol.split('/')[0]
+    v = {'ver': VER, 'ts': int(time.time() * 1000)}
+    tf_ms = {'1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000}.get(tf, 300_000)
+    nb = max(1, tf_ms // BAR1)                  # 5 分 K → 5 根 1 分 K
+    t0 = candle_time
+    t1 = candle_time + tf_ms
+    try:   # 超級趨勢固定看 5 分 K：訊號那根結束時的那根 5 分 K
+        v['st'] = _supertrend(symbol, t1 - 300_000)
+    except Exception as e:
+        logger.info(f'[數據新版] {base} 超級趨勢算不出來: {e}')
+    if not stocks.is_stock(symbol):
+        try:
+            mk = _markets()
+            fs, ss = _syms(mk['fut'], base), _syms(mk['spot'], base)
+            v['n_fut'], v['n_spot'] = len(fs), len(ss)
+            for _ in range(2):          # 1 分 K 剛收盤可能還沒進 Coinalyze：不夠 5 根就等 30 秒再抓一次
+                f = _cvd(fs, t0, t1)
+                s = _cvd(ss, t0, t1)
+                if (f is None or f[2] >= nb) and (s is None or s[2] >= nb):
+                    break
+                time.sleep(30)
+            if f:
+                v['cvd_f'] = _dir(f[0] / f[1] if f[1] else None, CVD_FLAT)
+                v['cvd_f_usd'] = round(f[0])
+            if s:
+                v['cvd_s'] = _dir(s[0] / s[1] if s[1] else None, CVD_FLAT)
+                v['cvd_s_usd'] = round(s[0])
+            o = _oi(fs, t0, t1)
+            if o:
+                v['oi'] = _dir(o[0], OI_FLAT)
+                v['oi_pct'] = round(o[0] * 100, 3)
+        except Exception as e:
+            logger.info(f'[數據新版] {base} Coinalyze 抓不到: {e}')
+        v['fund'] = funding
+    if live:
+        try:
+            v['depth'] = _depth(symbol)
+        except Exception as e:
+            logger.info(f'[數據新版] {base} 訂單簿抓不到: {e}')
+    return v
+
+
+# ---------------------------------------------------------------- 打分數
+def score(v, direction):
+    """→ (項目清單 [{'l','n','p','m'}], 總分 0～20)。v 是 collect() 存下來的狀態。"""
+    if not isinstance(v, dict):
+        return [], None
+    s = 1 if direction == 'long' else -1
+    up, dn = ('多', '空') if s > 0 else ('空', '多')
+    items = []
+
+    def add(k, n, p):
+        items.append({'k': k, 'l': {'cvd': 'CVD', 'st': '超級趨勢', 'oi': '聚合OI', 'depth': '訂單簿', 'fund': '資金費率'}[k],
+                      'n': n, 'p': p, 'm': W[k][0]})
+
+    cf, cs = v.get('cvd_f'), v.get('cvd_s')
+    if cf is None or cs is None:
+        add('cvd', '抓不到', W['cvd'][1])
+    elif cs == s and cf == s:
+        add('cvd', '順勢馬刺（現貨、合約都同方向）', 8)
+    elif cs == s and cf == -s:
+        add('cvd', '馬刺（現貨同向、合約反向，準備爆' + dn + '）', 4)
+    elif cs == -s and cf == -s:
+        add('cvd', '逆勢（現貨、合約都反方向）', 0)
+    else:
+        add('cvd', '其他（' + _word(cs, '現貨') + '、' + _word(cf, '合約') + '）', 2)
+
+    st = v.get('st')
+    if st is None:
+        add('st', '抓不到', W['st'][1])
+    else:
+        add('st', ('綠線（多）' if st > 0 else '紅線（空）') + ('，順勢' if st == s else '，逆勢'), 5 if st == s else 0)
+
+    if v.get('oi') is None:
+        add('oi', '抓不到', W['oi'][1])
+    else:
+        pct = v.get('oi_pct')
+        txt = (f'{pct:+.2f}%' if pct is not None else '')
+        add('oi', ('增加（有人開倉）' if v['oi'] > 0 else '減少' if v['oi'] < 0 else '持平') + ' ' + txt, 3 if v['oi'] > 0 else 0)
+
+    d = v.get('depth')
+    if not d:
+        add('depth', '抓不到', W['depth'][1])
+    else:
+        r = d.get('r') or 0
+        side = 0 if abs(r) < DEPTH_FLAT else (1 if r > 0 else -1)
+        word = '買單多' if side > 0 else '賣單多' if side < 0 else '買賣差不多'
+        add('depth', f'{word}（{r * 100:+.0f}%）', 2 if side == s else 1 if side == 0 else 0)
+
+    f = v.get('fund')
+    if f is None:
+        add('fund', '抓不到', W['fund'][1])
+    else:
+        crowd = -1 if f < 0 else (1 if f > FUND_BASE else 0)      # 負的＝大家做空；偏高＝大家做多
+        p = 1 if crowd == 0 else (2 if crowd == -s else 0)
+        add('fund', f'{f * 100:.4f}%' + ('（大家做' + ('空' if crowd < 0 else '多') + '）' if crowd else '（正常）'), p)
+
+    return items, sum(it['p'] for it in items)
+
+
+def _word(x, name):
+    return name + ('↑' if x == 1 else '↓' if x == -1 else '平')
+
+
+def tags(v, direction):
+    """績效分析用的分類標籤。"""
+    if not isinstance(v, dict):
+        return {}
+    s = 1 if direction == 'long' else -1
+    out = {}
+    cf, cs = v.get('cvd_f'), v.get('cvd_s')
+    if cf is not None and cs is not None:
+        out['cvd2'] = ('trend' if cs == s and cf == s else 'spur' if cs == s and cf == -s
+                       else 'against' if cs == -s and cf == -s else 'other')
+    if v.get('st') is not None:
+        out['st'] = 'with' if v['st'] == s else 'against'
+    if v.get('oi') is not None:
+        out['oi1m'] = 'up' if v['oi'] > 0 else 'down' if v['oi'] < 0 else 'flat'
+    d = v.get('depth')
+    if d:
+        r = d.get('r') or 0
+        side = 0 if abs(r) < DEPTH_FLAT else (1 if r > 0 else -1)
+        out['depth'] = 'with' if side == s else 'even' if side == 0 else 'against'
+    f = v.get('fund')
+    if f is not None:
+        crowd = -1 if f < 0 else (1 if f > FUND_BASE else 0)
+        out['fund2'] = 'normal' if crowd == 0 else ('other' if crowd == -s else 'same')
+    return out
