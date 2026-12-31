@@ -132,6 +132,20 @@ def _oi(syms, t0, t1):
     return (b - a) / a, b, n
 
 
+def _funding(base):
+    """幣安永續的目前資金費率（經 Coinalyze，1 次呼叫）→ 小數（0.01% → 0.0001）。"""
+    import data_sop
+    mk = _markets()
+    plain = data_sop.okx_base(base)[0].upper()
+    for k in (base.upper(), plain, '1000' + plain):
+        e = (mk['fut'].get(k) or {}).get('binance')
+        if e:
+            fr = data_sop._cz_get('/funding-rate', {'symbols': e[0]}) or []
+            v = data_sop._f(fr[0].get('value')) if fr else None
+            return v / 100 if v is not None else None
+    return None
+
+
 def _dir(x, flat):
     return 0 if x is None or abs(x) < flat else (1 if x > 0 else -1)
 
@@ -241,6 +255,11 @@ def collect(symbol, candle_time, tf='5m', funding=None, live=True, wait=True):
                 v['oi_pct'] = round(o[0] * 100, 3)
         except Exception as e:
             logger.info(f'[數據新版] {base} Coinalyze 抓不到: {e}')
+        if funding is None:
+            try:
+                funding = _funding(base)
+            except Exception as e:
+                logger.info(f'[數據新版] {base} 資金費率抓不到: {e}')
         v['fund'] = funding
     if live:
         try:
