@@ -133,7 +133,6 @@ def lookup(raw_symbol: str) -> dict:
             return {'ok': False, 'error': '數據分析暫時抓不到'}
 
     with ThreadPoolExecutor(max_workers=7) as pool:
-        f_sop = pool.submit(job_sop)
         f_market = pool.submit(job_market)
         f_okx = pool.submit(job_okx)
         f_ticker = pool.submit(job_ticker)
@@ -146,12 +145,12 @@ def lookup(raw_symbol: str) -> dict:
         c6h = f_6h.result()
         market = f_market.result() or {}
         okx = f_okx.result()
-        sop = f_sop.result()
+        sop = None      # 舊版 15 分鐘數據分析 12/31 停用
 
     sop2v = None
     try:   # 新版數據 SOP（跟訊號一樣的 5 項，看最近一根資料齊的 5 分 K）
         import sop2
-        sop2v = sop2.lookup_view(symbol, funding=sop.get('funding') if isinstance(sop, dict) and sop.get('ok') else None)
+        sop2v = sop2.lookup_view(symbol)
     except Exception as e:
         logger.warning(f'[查幣] {base} 新版數據 SOP 失敗: {e}')
 
