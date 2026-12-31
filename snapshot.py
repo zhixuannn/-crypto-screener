@@ -116,9 +116,8 @@ def _capture_entry(signal_id: int, symbol: str, tf: str, candle_time: int,
             import data_sop
             import stocks
             is_stock = stocks.is_stock(symbol)
-            a = None if is_stock else data_sop.analyze(symbol.split('/')[0])
-            if not isinstance(a, dict):
-                a = {'ok': False, 'error': '美股／指數沒有合約數據'} if is_stock else {'ok': False, 'error': '抓不到'}
+            # 舊版 15 分鐘數據分析 12/31 停用（對 3+1／獵豹沒有幫助），只記新版 SOP
+            a = {'ok': False, 'error': '美股／指數沒有合約數據' if is_stock else '只記新版數據 SOP', 'v2only': True}
             if late_min:
                 a['late_min'] = late_min      # 補抓的：比訊號晚幾分鐘才抓到
             try:   # 新版數據 SOP（1 分 K 聚合 CVD／OI、超級趨勢、訂單簿、資金費率）：1 分 K 要等收盤後約 1 分鐘才抓得到
