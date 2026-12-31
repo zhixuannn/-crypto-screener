@@ -189,16 +189,27 @@ LIST_KEYS = ('result', 'retest', 'strategy', 'tf', 'dir', 'symbol', 'sess', 'wee
 BOOL_KEYS = ('bias_done', 'zone4h', 'has_warn')
 
 
-def apply_filters(rows: list, f: dict) -> list:
+def _list_ok(r, f, k):
+    """清單條件：k＝只看這些；k_exc＝排除這些。"""
+    v = f.get(k)
+    if v:
+        vals = v if isinstance(v, list) else [v]
+        if r.get(k) not in vals:
+            return False
+    x = f.get(k + '_exc')
+    if x and r.get(k) in (x if isinstance(x, list) else [x]):
+        return False
+    return True
+
+
+def apply_filters(rows: list, f: dict, skip_lists=False) -> list:
     f = f or {}
     out = []
     for r in rows:
         ok = True
-        for k in LIST_KEYS:
-            v = f.get(k)
-            if v:
-                vals = v if isinstance(v, list) else [v]
-                if r.get(k) not in vals:
+        if not skip_lists:
+            for k in LIST_KEYS:
+                if not _list_ok(r, f, k):
                     ok = False
                     break
         if not ok:
@@ -345,11 +356,41 @@ def query(filters: dict, group: str = None, trades: int = 0, scope: dict = None)
     if group:
         res['groups'] = group_by(sel, group)
         res['group'] = group
+    try:
+        res['facets'] = facets(rows, filters or {})
+    except Exception as e:
+        logger.debug(f'[績效分析] 選項筆數算不出來: {e}')
     if trades:
         keep = ('id', 'symbol', 'strategy', 'tf', 'dir', 'win', 'r', 'candle_time', 'closed_at', 'sess', 'score', 'score_mix', 'lights',
                 'bias_done', 'warns', 'data_rel', 'data_strength', 'hold_min')
         res['trades'] = [{k: r.get(k) for k in keep} for r in sorted(sel, key=lambda x: -(x['candle_time'] or 0))[:trades]]
     return res
+
+
+FACET_KEYS = ('strategy', 'tf', 'dir', 'result', 'symbol', 'sess', 'weekday', 'hour', 'retest', 'bias_d', 'bias_6h', 'bias_4h', 'bias_1h',
+              'cvd2', 'st', 'oi1m', 'depth', 'fund2', 'data_rel', 'data_strength', 'oi', 'cvd', 'cvd_trend', 'ls', 'funding', 'fund_neg',
+              'ls_pos', 'liq_dom', 'who', 'quad4h')
+
+
+def facets(rows: list, f: dict) -> dict:
+    """每個選項「加上去以後剩幾筆、勝率多少」：其他條件都照目前的，只有這一項換成這個選項。
+    → {欄位: {選項: [筆數, 勝率]}}"""
+    base = apply_filters(rows, f, skip_lists=True)          # 先套清單以外的條件（日期、分數、警示…）
+    active = [k for k in LIST_KEYS if f.get(k) or f.get(k + '_exc')]
+    acc = {k: {} for k in FACET_KEYS}
+    for r in base:
+        fails = [k for k in active if not _list_ok(r, f, k)]
+        if len(fails) > 1:
+            continue
+        keys = FACET_KEYS if not fails else ((fails[0],) if fails[0] in acc else ())
+        for k in keys:
+            v = r.get(k)
+            if v is None:
+                continue
+            g = acc[k].setdefault(str(v).lower() if isinstance(v, bool) else str(v), [0, 0])
+            g[0] += 1
+            g[1] += 1 if r.get('win') else 0
+    return {k: {v: [n, round(w / n * 100)] for v, (n, w) in d.items()} for k, d in acc.items() if d}
 
 
 def meta() -> dict:
@@ -367,6 +408,7 @@ def meta() -> dict:
 FILTER_DOC = """篩選條件（filters，全部可省略；陣列＝其中之一即可）：
 - result: ["win"(止盈), "loss"(止損)]
 - retest: ["retest"(3+1 回採進場：BOS 之後回到訂單塊才進場), "break"(突破當根：BOS 那根就進場)]（12/3 以後的 3+1 才有）
+- 任何清單欄位加 _exc 就是「排除這些」，例如 sess_exc: ["X"]
 - strategy: ["xuan"(3+1), "liq"(流動性), "ict"(3+1 ICT)]　tf: ["5m","15m"]　dir: ["long","short"]　symbol: ["SOL","BTC",...]
 - date_from / date_to: "YYYY-MM-DD"（交易日：台灣早上 08:00 到隔天 08:00 算同一天，訊號 K 棒的日期）
 - sess: ["A"(8-12),"M"(12-16),"D"(16-20),"X"(20-24),"N1"(0-4),"N2"(4-8)]　weekday: [0=週一 … 6=週日]　hour: [0-23]
