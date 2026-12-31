@@ -1354,10 +1354,10 @@
 
         // CoinGlass 盤面（K 線圖＋CVD、持倉、多空比等指標，），用幣安永續合約
         var CG_1000 = { PEPE: 1, SHIB: 1, BONK: 1, FLOKI: 1, LUNC: 1, XEC: 1, SATS: 1, RATS: 1, CAT: 1, CHEEMS: 1, WHY: 1, X: 1, MOG: 1 };
+        // CG 按鈕：開自己的 CoinGlass Legend 看盤模板（CoinGlass 的模板網址沒辦法帶幣種，打開後在左上角換幣）
+        var CG_LEGEND = 'https://www.coinglass.com/zh-TW/legend/pM2XrTiP';
         function cgUrl(base) {
-            var b = String(base).split('/')[0].toUpperCase();
-            if (CG_1000[b]) b = '1000' + b;
-            return 'https://www.coinglass.com/tv/zh-TW/Binance_' + encodeURIComponent(b) + 'USDT';
+            return CG_LEGEND;
         }
 
         function cgLinkHtml(fullSymbol) {
