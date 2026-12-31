@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <script src="https://s3.tradingview.com/tv.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
     <style>
         * { box-sizing: border-box; }
         /* 顏色全部用變數，設定頁選的主色／背景／深淺色會改掉這些值（見下面的 applyTheme） */
@@ -527,6 +527,34 @@
             #tv_chart { min-height: 340px; }
             .bg-grid { grid-template-columns: 1fr; }
         }
+
+        /* ---------- 2026/12 改版：主題（data-theme="v2"）---------- */
+        :root { --pill: var(--cell); --pill-on: var(--accent); --pill-on-text: var(--on-accent); --track: var(--border); }
+        .serif, .section-head, .sidebar h1, .lk-sym { font-family: 'Noto Serif TC', 'Songti TC', serif; }
+        .section-head .count, .section-head button, .section-head .tf-bar, .section-head .range-bar, .section-head input, .section-head select { font-family: 'Inter', 'Noto Sans TC', sans-serif; }
+        .section-head { font-size: 21px; }
+        .sidebar h1 { font-size: 20px; }
+        .range-bar, .tf-bar { background: var(--pill); border-color: transparent; border-radius: 999px; }
+        .range-btn, .tf-btn, .strat-btn, .cr-btn { border-radius: 999px; }
+        .range-btn.active, .tf-btn.active, .strat-btn.active, .cr-btn.active { background: var(--pill-on); color: var(--pill-on-text); }
+        .nav-item.active { background: var(--pill-on); color: var(--pill-on-text); box-shadow: none; border-radius: 12px; }
+        .panel, .signal-card { border-radius: 18px; }
+        .lookup-btn { background: var(--pill-on); color: var(--pill-on-text); }
+        .lookup-input, .filter-input { border-radius: 14px; }
+        /* 幣種 logo */
+        .coin-ico { width: 22px; height: 22px; border-radius: 50%; vertical-align: middle; margin-right: 8px; flex-shrink: 0; display: inline-block; }
+        .coin-ico.big { width: 30px; height: 30px; }
+        .coin-ico.sm { width: 18px; height: 18px; margin-right: 6px; }
+        .coin-ico.lt { display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 11px; font-family: 'Inter', sans-serif; }
+        .coin-ico.big.lt { font-size: 14px; }
+        .sc-name-group { align-items: center; }
+        .sc-name-group .coin-ico, .lk-title .coin-ico { margin-right: 0; }
+        /* 設定頁：主題卡片 */
+        .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+        .preset-btn { background: var(--panel); border: 2px solid var(--border); border-radius: 14px; padding: 10px; cursor: pointer; color: var(--text); font-size: 13px; text-align: center; }
+        .preset-btn.on { border-color: var(--pill-on); font-weight: 700; }
+        .preset-btn .pv { display: block; height: 46px; border-radius: 9px; margin-bottom: 8px; border: 1px solid rgba(0,0,0,.06); }
+        .adv-toggle { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 13px; padding: 0; margin-top: 6px; }
     </style>
     <script>
         // ---------- 外觀設定（主色／背景／深淺色），存在這台裝置的瀏覽器 ----------
@@ -539,14 +567,44 @@
                 dark: [['深夜黑', '#0A0E15', '#0F1520', '#1A2232', '#0D121B'], ['海軍藍', '#0A1224', '#111C33', '#1E2B47', '#0D1730'], ['石墨灰', '#111214', '#191B1F', '#272A30', '#141518']],
                 light: [['純白', '#F6F7F9', '#FFFFFF', '#E3E7EE', '#FFFFFF'], ['暖白', '#F6F3EC', '#FFFDF8', '#E8E1D3', '#FBF8F1'], ['冷灰', '#ECEFF4', '#FFFFFF', '#D9DFE8', '#F4F6F9']]
             };
-            var DEF = { mode: 'dark', accent: 'sky', bg: 0 };
+            // 4 套主題（2026/12 改版）：選了主題就整套套用；「進階自訂」改主色／背景時變成 custom
+            var PRESETS = {
+                warm:  { name: '暖米白', mode: 'light', bg: '#F6F3EE', panel: '#FFFFFF', border: '#ECE6DC', nav: '#EFEBE4', text: '#2B2724', dim: '#8A8178',
+                         accent: '#E08A4B', pill: '#EBE6DE', on: '#1F1C1A', onText: '#FFFFFF', long: '#2F7D5B', short: '#B4473B', gold: '#C26A2C', track: '#EFE9E1' },
+                dark:  { name: '深色夜間', mode: 'dark', bg: '#0F1216', panel: '#171B21', border: '#262C35', nav: '#13171C', text: '#E8EAED', dim: '#8B939E',
+                         accent: '#F0A35E', pill: '#1E232A', on: '#E8EAED', onText: '#0F1216', long: '#3CCF8E', short: '#FF6B6B', gold: '#F5B841', track: '#262C35' },
+                cool:  { name: '冷灰藍', mode: 'light', bg: '#F2F5F9', panel: '#FFFFFF', border: '#E1E7EF', nav: '#E9EEF5', text: '#1C2433', dim: '#6B778A',
+                         accent: '#3B6FE0', pill: '#E4E9F1', on: '#1C2433', onText: '#FFFFFF', long: '#14935C', short: '#D14343', gold: '#A16207', track: '#E8EDF4' },
+                green: { name: '墨綠金', mode: 'light', bg: '#F3F2EC', panel: '#FFFFFF', border: '#E4E2D6', nav: '#EBE9E0', text: '#1F2A24', dim: '#77806F',
+                         accent: '#B8913A', pill: '#E6E4DA', on: '#1F3B2F', onText: '#F3EAD3', long: '#2C7A51', short: '#B5473A', gold: '#B8913A', track: '#ECEBE2' }
+            };
+            var DEF = { preset: 'warm', mode: 'dark', accent: 'sky', bg: 0 };
             function load() {
                 var t = {};
                 try { t = JSON.parse(localStorage.getItem('xuanTheme') || '{}') || {}; } catch (e) {}
                 var mode = t.mode === 'light' ? 'light' : 'dark';
-                return { mode: mode, accent: ACC[t.accent] ? t.accent : DEF.accent, bg: (t.bg >= 0 && t.bg < 3) ? t.bg : 0 };
+                var preset = PRESETS[t.preset] || t.preset === 'custom' ? t.preset : DEF.preset;   // 以前存的（沒有主題）也改成新的預設主題
+                return { preset: preset, mode: mode, accent: ACC[t.accent] ? t.accent : DEF.accent, bg: (t.bg >= 0 && t.bg < 3) ? t.bg : 0 };
+            }
+            function applyPreset(P) {
+                var v = {
+                    '--bg': P.bg, '--panel': P.panel, '--border': P.border, '--nav-bg': P.nav,
+                    '--cell': P.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(40,30,20,0.04)',
+                    '--hover': P.mode === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(40,30,20,0.06)',
+                    '--text': P.text, '--text-dim': P.dim,
+                    '--accent': P.accent, '--on-accent': '#FFFFFF', '--accent-soft': P.accent + '24',
+                    '--long': P.long, '--short': P.short, '--gold': P.gold,
+                    '--long-soft': P.long + '1F', '--short-soft': P.short + '1F', '--gold-soft': P.gold + '24',
+                    '--pill': P.pill, '--pill-on': P.on, '--pill-on-text': P.onText, '--track': P.track,
+                    '--scheme': P.mode
+                };
+                var r = document.documentElement.style;
+                for (var k in v) r.setProperty(k, v[k]);
+                document.documentElement.setAttribute('data-mode', P.mode);
+                document.documentElement.setAttribute('data-theme', 'v2');
             }
             function apply(t) {
+                if (PRESETS[t.preset]) { applyPreset(PRESETS[t.preset]); return; }
                 var dark = t.mode === 'dark', b = BG[t.mode][t.bg], a = ACC[t.accent][dark ? 1 : 2];
                 var long = dark ? '#2BD48B' : '#0E8A55', short = dark ? '#FF5A6E' : '#D12F45', gold = dark ? '#F5B841' : '#A16207';
                 var v = {
@@ -557,7 +615,8 @@
                     '--accent': a, '--on-accent': dark ? '#06131F' : '#FFFFFF', '--accent-soft': a + '24',
                     '--long': long, '--short': short, '--gold': gold,
                     '--long-soft': long + '24', '--short-soft': short + '24', '--gold-soft': gold + '24',
-                    '--scheme': dark ? 'dark' : 'light'
+                    '--scheme': dark ? 'dark' : 'light',
+                    '--pill': b[4], '--pill-on': a, '--pill-on-text': dark ? '#06131F' : '#FFFFFF', '--track': b[3]
                 };
                 var r = document.documentElement.style;
                 for (var k in v) r.setProperty(k, v[k]);
@@ -569,7 +628,14 @@
             }
             var cur = load();
             apply(cur);
-            return { ACC: ACC, BG: BG, DEF: DEF, get: function() { return cur; }, set: function(t) { cur = t; save(t); } };
+            // 給 TradingView 圖表用：現在是深色還是淺色、背景色
+            function chart() {
+                var P = PRESETS[cur.preset];
+                if (P) return { mode: P.mode, bg: P.bg, panel: P.panel };
+                var b = BG[cur.mode][cur.bg];
+                return { mode: cur.mode, bg: b[1], panel: b[2] };
+            }
+            return { ACC: ACC, BG: BG, DEF: DEF, PRESETS: PRESETS, chart: chart, get: function() { return cur; }, set: function(t) { cur = t; save(t); } };
         })();
     </script>
 </head>
@@ -823,6 +889,13 @@
             <div class="set-wrap">
                 <section class="panel set-main">
                     <div class="set-block">
+                        <h3>主題</h3>
+                        <span class="set-hint">整套配色，點一下馬上換</span>
+                        <div class="preset-grid" id="presetBox"></div>
+                        <button type="button" class="adv-toggle" id="advToggle">進階：自己調主色、背景 ▸</button>
+                    </div>
+                    <div id="advBox" hidden>
+                    <div class="set-block">
                         <h3>模式</h3>
                         <div class="tf-bar" id="modeBar" style="margin:0;width:fit-content">
                             <button type="button" class="tf-btn" data-mode="dark">深色</button>
@@ -838,6 +911,7 @@
                         <h3>背景</h3>
                         <span class="set-hint">頁面和卡片的底色</span>
                         <div class="bg-grid" id="bgBox"></div>
+                    </div>
                     </div>
                 </section>
                 <section class="panel set-side">
@@ -978,11 +1052,11 @@
                 "symbol": tvSymbol,
                 "interval": "60",
                 "timezone": "Asia/Taipei",
-                "theme": THEME.get().mode,
+                "theme": THEME.chart().mode,
                 "style": "1",
                 "locale": "zh_TW",
-                "toolbar_bg": THEME.BG[THEME.get().mode][THEME.get().bg][2],
-                "backgroundColor": THEME.BG[THEME.get().mode][THEME.get().bg][1],
+                "toolbar_bg": THEME.chart().panel,
+                "backgroundColor": THEME.chart().bg,
                 "enable_publishing": false,
                 "hide_top_toolbar": false,
                 "allow_symbol_change": true,
@@ -995,6 +1069,15 @@
         // ---------- 設定頁 ----------
         function renderSettings() {
             var t = THEME.get(), dark = t.mode === 'dark';
+            var ph = '';
+            for (var pk in THEME.PRESETS) {
+                var P = THEME.PRESETS[pk];
+                ph += '<button type="button" class="preset-btn' + (t.preset === pk ? ' on' : '') + '" data-preset="' + pk + '" aria-pressed="' + (t.preset === pk) + '">' +
+                      '<span class="pv" style="background:linear-gradient(135deg,' + P.bg + ' 0 50%,' + P.accent + ' 50% 72%,' + P.on + ' 72%)"></span>' + P.name + '</button>';
+            }
+            ph += '<button type="button" class="preset-btn' + (t.preset === 'custom' ? ' on' : '') + '" data-preset="custom"><span class="pv" style="background:repeating-linear-gradient(45deg,var(--cell) 0 8px,transparent 8px 16px)"></span>自訂</button>';
+            document.getElementById('presetBox').innerHTML = ph;
+            if (t.preset === 'custom') document.getElementById('advBox').hidden = false;
             var mb = document.querySelectorAll('#modeBar .tf-btn');
             for (var i = 0; i < mb.length; i++) mb[i].classList.toggle('active', mb[i].getAttribute('data-mode') === t.mode);
             var h = '';
@@ -1012,14 +1095,24 @@
             document.getElementById('bgBox').innerHTML = g;
         }
         function setTheme(patch) {
-            var t = THEME.get(), n = { mode: t.mode, accent: t.accent, bg: t.bg };
+            var t = THEME.get(), n = { preset: t.preset, mode: t.mode, accent: t.accent, bg: t.bg };
+            var before = THEME.chart();
             for (var k in patch) n[k] = patch[k];
-            var modeChanged = n.mode !== t.mode, bgChanged = n.bg !== t.bg;
+            if (!('preset' in patch)) n.preset = 'custom';      // 自己調主色／背景＝自訂
             THEME.set(n);
+            var after = THEME.chart();
+            var modeChanged = before.mode !== after.mode, bgChanged = before.bg !== after.bg;
             renderSettings();
             if (modeChanged || bgChanged) loadWidget(currentTvSymbol);   // TradingView 圖表跟著換深淺色
             if (lastData) renderStats(lastData);
         }
+        document.getElementById('presetBox').addEventListener('click', function(e) {
+            var b = e.target.closest('[data-preset]'); if (b) setTheme({ preset: b.getAttribute('data-preset') });
+        });
+        document.getElementById('advToggle').addEventListener('click', function() {
+            var a = document.getElementById('advBox'); a.hidden = !a.hidden;
+            this.textContent = '進階：自己調主色、背景 ' + (a.hidden ? '▸' : '▾');
+        });
         document.getElementById('modeBar').addEventListener('click', function(e) {
             var b = e.target.closest('[data-mode]'); if (b) setTheme({ mode: b.getAttribute('data-mode') });
         });
@@ -1030,7 +1123,7 @@
             var b = e.target.closest('[data-bg]'); if (b) setTheme({ bg: +b.getAttribute('data-bg') });
         });
         document.getElementById('themeReset').addEventListener('click', function() {
-            setTheme({ mode: THEME.DEF.mode, accent: THEME.DEF.accent, bg: THEME.DEF.bg });
+            setTheme({ preset: THEME.DEF.preset, mode: THEME.DEF.mode, accent: THEME.DEF.accent, bg: THEME.DEF.bg });
         });
 
         // 美股、指數（BingX 的股票／指數合約）：代號很長，顯示好讀的名字；TV 看標的本身的圖
@@ -1038,6 +1131,15 @@
                          NCSIDOWJONES2USD: ['DOWJONES', 'BINGX:DOWJONESUSDT.P'], NCSKNVDA2USD: ['NVDA', 'BINGX:NVDAUSDT.P'], NCSKSPCX2USD: ['SPCX', 'BINGX:SPCXUSDT.P'] };
         var STOCK_NAMES = {};
         for (var skk in STOCK_JS) STOCK_NAMES[STOCK_JS[skk][0]] = skk;
+        // 幣種 logo：開源免費圖示（cryptocurrency-icons，CC0）；沒有圖示的幣、美股指數用首字母圓圈
+        function coinLogo(base, size) {
+            var b = String(base || '').toUpperCase().split('/')[0].replace(/^1000+/, '');
+            var cls = 'coin-ico' + (size ? ' ' + size : '');
+            var letter = '<span class="' + cls + ' lt">' + escapeHtml(b.charAt(0) || '?') + '</span>';
+            if (!b || STOCK_NAMES[b] || STOCK_JS[b] || /[^A-Z0-9]/.test(b)) return letter;
+            return '<img class="' + cls + '" alt="" loading="lazy" src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg"' +
+                   ' onerror="this.outerHTML=\'<span class=&quot;' + cls + ' lt&quot;>' + escapeHtml(b.charAt(0)) + '</span>\'">';
+        }
         function isStockSym(sym) { var b = String(sym || '').split('/')[0]; return /^NCS[IK].+2USD$/.test(b) || !!STOCK_NAMES[b]; }
         function dispSym(sym) {
             var b = String(sym || '').split('/')[0];
@@ -1536,7 +1638,7 @@
             return '<div class="signal-card ' + dirClass + '">' +
                         '<div class="sc-top">' +
                             '<div class="sc-name-group">' +
-                                '<span class="sc-symbol" data-symbol="' + escapeHtml(s.symbol) + '">' + escapeHtml(s.base_symbol) + '</span>' +
+                                coinLogo(s.base_symbol, 'big') + '<span class="sc-symbol" data-symbol="' + escapeHtml(s.symbol) + '">' + escapeHtml(s.base_symbol) + '</span>' +
                                 tfHtml + tvBadgeHtml(s) + lightsHtml(s) +
                             '</div>' +
                             '<span class="dir-badge ' + dirClass + '">' + dirLabel + '</span>' +
@@ -1934,7 +2036,7 @@
             for (var i = 0; i < list.length; i++) {
                 var row = list[i];
                 rows += '<tr>' +
-                            '<td class="head-font" style="font-size:15px;font-weight:700;">' + escapeHtml(row.symbol) + '</td>' +
+                            '<td class="head-font" style="font-size:15px;font-weight:700;white-space:nowrap">' + coinLogo(row.symbol) + escapeHtml(row.symbol) + '</td>' +
                             '<td class="mono">' + row.total + '</td>' +
                             '<td class="bar-cell"><div class="minibar"><i style="width:' + Math.min(100, row.win_rate).toFixed(0) + '%"></i></div></td>' +
                             '<td class="mono ' + (row.win_rate >= 50 ? 'pos-text' : 'neg-text') + '">' + row.win_rate.toFixed(1) + '%</td>' +
@@ -3181,7 +3283,7 @@
             var tvUrl = 'https://tw.tradingview.com/chart/?symbol=' + encodeURIComponent(r.tv_symbol);
             box.innerHTML =
                 '<div class="lk-head">' +
-                    '<div class="lk-title"><span class="lk-sym">' + escapeHtml(r.base) + '</span>' +
+                    '<div class="lk-title">' + coinLogo(r.base, 'big') + '<span class="lk-sym">' + escapeHtml(r.base) + '</span>' +
                         '<span class="lk-price">' + formatPrice(r.price) + '</span>' + chg + '</div>' +
                     '<div class="lk-actions">' +
                         '<button class="lk-btn" id="lkSwitchChart">看這隻的圖表</button>' +
