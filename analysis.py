@@ -305,7 +305,7 @@ GROUP_LABELS = {
     'who': {'up_short_add': '價漲OI增＋費率低（空頭加碼）', 'up_long_chase': '價漲OI增＋費率高（多頭在追）', 'up_normal': '價漲OI增',
             'down_dip_buyers': '價跌OI增＋散戶抄底', 'down_other': '價跌OI增', 'none': '沒有在加倉'},
     'has_warn': {True: '有警示', False: '沒有警示'},
-    'cvd2': {'trend': '順勢馬刺（現貨、合約同向）', 'spur': '馬刺（現貨同向、合約反向）', 'against': 'CVD 逆勢', 'other': 'CVD 其他'},
+    'cvd2': {'both': 'CVD 兩條都同方向', 'spot': 'CVD 只有現貨同方向', 'fut': 'CVD 只有合約同方向', 'none': 'CVD 都沒有同方向'},
     'st': {'with': '超級趨勢順勢', 'against': '超級趨勢逆勢'},
     'oi1m': {'up': '聚合 OI 增加', 'down': '聚合 OI 減少', 'flat': '聚合 OI 持平'},
     'depth': {'with': '訂單簿同方向', 'against': '訂單簿反方向', 'even': '訂單簿差不多'},
