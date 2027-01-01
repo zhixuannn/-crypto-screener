@@ -1550,7 +1550,8 @@
             if (!m || !m.v2) return '';
             var lines = m.data.map(function(d) { return escapeHtml(d.l) + ' <b>' + d.p + '/' + d.m + '</b>　' + escapeHtml(d.n || ''); }).join('<br>');
             var rel = m.data_part >= 14 ? 'sup' : m.data_part <= 7 ? 'opp' : 'none';
-            return '<div class="ds-box ' + rel + '"><div class="ds-h">數據 ' + m.data_part + '/20</div>' + lines + '</div>';
+            var word = rel === 'sup' ? '　✓ 數據跟訊號同方向' : rel === 'opp' ? '　✗ 數據跟訊號反方向' : '　數據普通';
+            return '<div class="ds-box ' + rel + '"><div class="ds-h">數據 ' + m.data_part + '/20' + word + '</div>' + lines + '</div>';
         }
         function dsBriefHtml(s) {
             if (s.mix && s.mix.v2) return dsV2Html(s);
@@ -1603,7 +1604,7 @@
             };
             return '<div class="ds-wrap"><div class="ds-full"><h3>數據（新版 SOP）</h3>' +
                 '<div style="display:flex;gap:12px;flex-wrap:wrap">' + col('long', '如果做多') + col('short', '如果做空') + '</div>' +
-                '<div class="ds-foot">看最近一根資料齊的 5 分 K（到 ' + hhmm + ' 收盤）：1 分 K 聚合 CVD／OI、5 分 K 超級趨勢、BingX 訂單簿、資金費率。</div></div></div>';
+                '<div class="ds-foot">看最近一根資料齊的 5 分 K（到 ' + hhmm + ' 收盤）：CVD 看前 8 小時的線型（現貨、合約各一條）、1 分 K 聚合 OI、5 分 K 超級趨勢、BingX 訂單簿。</div></div></div>';
         }
         function dsFullHtml(a, direction, title) {
             if (!a) return '<div class="ds-full"><h3>數據分析</h3><div class="ds-foot">這筆沒有數據紀錄（新版上線前的訊號）。</div></div>';
@@ -2528,17 +2529,16 @@
             { k: 'bias_4h', l: '4H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
             { k: 'bias_1h', l: '1H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
             { sec: '數據（新版 SOP，12/31 起）' },
-            { k: 'cvd2', l: 'CVD 組合', o: [['trend', '順勢馬刺'], ['spur', '馬刺'], ['against', '逆勢'], ['other', '其他']] },
+            { k: 'cvd2', l: 'CVD 同方向', o: [['both', '兩條都同'], ['spot', '只有現貨'], ['fut', '只有合約'], ['none', '都沒有']] },
             { k: 'st', l: '超級趨勢', o: [['with', '順勢'], ['against', '逆勢']] },
             { k: 'oi1m', l: '聚合 OI', o: [['up', '增加'], ['flat', '持平'], ['down', '減少']] },
-            { k: 'depth', l: '訂單簿', o: [['with', '同方向'], ['even', '差不多'], ['against', '反方向']] },
-            { k: 'fund2', l: '資金費率', o: [['other', '對面擁擠'], ['normal', '正常'], ['same', '同邊擁擠']] }
+            { k: 'depth', l: '訂單簿', o: [['with', '同方向'], ['even', '差不多'], ['against', '反方向']] }
         ];
         var AN_WARN_S = { done: '偏見完成', daily: '日線逆勢', h4last: '4H末段', other: '其他' };
         var AN_WARN = { done: '偏見已完成', daily: '日線偏見逆勢', h4last: '4H 最後 1 小時', other: '其他' };
         var AN_GROUPS = [['', '不分組'], ['dir', '做多／做空'], ['tf', '週期'], ['strategy', '策略'], ['symbol', '幣種'], ['sess', '時段'], ['weekday', '星期'], ['hour', '幾點'],
             ['score_bucket', '分數區間'], ['score_mix_bucket', '分數含數據區間'], ['lights', '紅綠燈燈數'], ['retest', '回採／突破當根'], ['has_warn', '有沒有警示'], ['warn_n', '警示數量'], ['warn_combo', '警示種類'], ['bias_d', '日線偏見'], ['bias_6h', '6H 偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
-            ['cvd2', 'CVD 組合'], ['st', '超級趨勢'], ['oi1m', '聚合 OI'], ['depth', '訂單簿'], ['fund2', '資金費率']];
+            ['cvd2', 'CVD 同方向'], ['st', '超級趨勢'], ['oi1m', '聚合 OI'], ['depth', '訂單簿']];
         function anInit() {
             if (anState.inited || !document.getElementById('anCard')) return;
             anState.inited = true;
@@ -2909,7 +2909,7 @@
             var tr = (j.trades || []).slice(0, 150);
             h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>含數據</th><th>燈</th><th>CVD</th><th>警示</th><th>結果</th><th>盤面</th></tr></thead><tbody>' +
                 tr.map(function(t) {
-                    var dataW = t.cvd2 ? ({ trend: '順勢馬刺', spur: '馬刺', against: '逆勢', other: '其他' }[t.cvd2] || t.cvd2) : '—';
+                    var dataW = t.cvd2 ? ({ both: '兩條同', spot: '現貨同', fut: '合約同', none: '都沒有' }[t.cvd2] || t.cvd2) : '—';
                     return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + coinLogo(t.symbol, 'sm') + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : t.strategy === 'ict' ? ' <small>ICT</small>' : t.strategy === 'lict' ? ' <small>流TV</small>' : t.strategy === 'w31' ? ' <small>3+1全</small>' : t.strategy === 'wlp' ? ' <small>豹全</small>' : '') + '</td>' +
                            '<td>' + (t.dir === 'long' ? '<span class="pos-text">▲ 多</span>' : '<span class="neg-text">▼ 空</span>') + '</td><td>' + t.tf + '</td><td class="mono">' + (t.score != null ? t.score : '—') + '</td><td class="mono">' + (t.score_mix != null ? t.score_mix : '—') + '</td>' +
                            '<td class="mono">' + (t.lights != null ? t.lights : '—') + '</td><td>' + dataW + '</td><td class="an-w">' + ((t.warns && t.warns.length) ? '⚠ ' + t.warns.map(function(w) { return AN_WARN_S[w] || w; }).join('・') : '—') + '</td><td>' + (t.win ? '<span class="res-chip w">' + anSign(t.r) + 'R</span>' : '<span class="res-chip l">' + anSign(t.r) + 'R</span>') + '' + '</td>' +
