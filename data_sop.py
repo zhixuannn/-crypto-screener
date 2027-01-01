@@ -709,7 +709,7 @@ def mix_score(total, smax, detail, votes, direction, data_ok, flags=None, v2=Non
         dv, dpart = sop2.score(v2, direction)
         dpart = max(0, min(MIX_DATA_W, dpart or 0))
         return {'total': max(0, min(100, part + dpart)), 'base_part': part, 'data_part': dpart, 'data_base': 0,
-                'items': items, 'data': dv, 'data_ok': True, 'v2': True}
+                'items': items, 'data': dv, 'data_ok': True, 'v2': True, 'tips': sop2.advice(v2, direction)}
     sgn = 1 if direction == 'long' else -1
     dv, dpart = [], MIX_DATA_BASE
     if data_ok:
