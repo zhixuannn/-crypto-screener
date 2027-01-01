@@ -21,7 +21,18 @@ _cache_time = 0
 _cache_ids = {}      # 代號 → CMC 編號（幣種 logo 用：s2.coinmarketcap.com/static/img/coins/64x64/編號.png）
 
 
+_ids_try = 0
+
+
 def logo_ids() -> dict:
+    """給頁面用的 CMC 編號。這個程序還沒有的話（例如剛開機、或掃描在別的程序），自己去拿一次（10 分鐘最多試一次）。"""
+    global _ids_try
+    if not _cache_ids and CMC_API_KEY and time.time() - _ids_try > 600:
+        _ids_try = time.time()
+        try:
+            get_top_symbols(force_refresh=True)
+        except Exception as e:
+            logger.info(f'[CMC] logo 編號抓不到: {e}')
     return dict(_cache_ids)
 
 
