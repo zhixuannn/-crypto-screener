@@ -1,14 +1,16 @@
 """
 數據 SOP 新版（2026/12/31 起）：照使用者的看盤 SOP 打數據分（20 分），取代舊的 15 分鐘數據規則。
 
-看「訊號那一根 5 分 K」＝裡面的 5 根 1 分 K：
-  ① 聚合合約 CVD、聚合現貨 CVD（Coinalyze：幣安、OKX、Bybit、Bitget… 加總，換成美元）
+  ① 聚合合約 CVD、聚合現貨 CVD（Coinalyze：幣安、OKX、Bybit… 加總，換成美元）
+     2027/1/1 起改成「看線型」：把訊號前 8 小時的 5 分 K 接成一條 CVD 線，照看圖的方式判斷往上／往下：
+       衝過前高又拐下來／跌破前低又拐上來 → 突破前高／跌破前低 → 高點越來越低、低點越來越高 → 最近一小時的斜率 → 都不是＝盤整
      兩條一起看（以做多為例，做空反過來）：
-       順勢馬刺：現貨↑＋合約↑ 8 分｜馬刺（會爆空）：現貨↑＋合約↓ 4 分｜逆勢：現貨↓＋合約↓ 0 分｜其他 2 分
-  ② 超級趨勢（5 分 K，ATR 10、倍數 3，跟 TradingView 一樣）：跟訊號同方向 5 分
-  ③ 聚合 OI（同一段 5 分鐘）：增加（有人開倉）3 分
+       只看有沒有跟訊號同方向（「馬刺」就是獵豹訊號本身，跟 CVD 無關）：
+       現貨、合約兩條都同方向 6 分｜只有一條同方向 3 分｜都沒有 0 分
+  ② 超級趨勢（5 分 K，ATR 10、倍數 3，跟 TradingView 一樣）：跟訊號同方向 9 分
+  ③ 聚合 OI（訊號那根 5 分 K，1 分 K 資料）：增加（有人開倉）3 分
   ④ 訂單簿深度差值（BingX，現價上下 5% 內：買單 − 賣單，訊號當下抓一次）：跟訊號同方向 2 分
-  ⑤ 資金費率：做多時負的 2 分、正常（0～0.01%）1 分、偏高 0 分（做空反過來）
+  （資金費率 2027/1/1 拿掉；超級趨勢比 CVD 重要）
 抓不到的項目給中間分。狀態存在 data_sop['v2']，分數每次用 score() 重算（之後改配分，舊紀錄也會跟著用新配分）。
 """
 import logging
@@ -19,11 +21,13 @@ import stocks
 
 logger = logging.getLogger(__name__)
 
-VER = 1
+VER = 2                         # 2：CVD 改看線型
 ST_ATR, ST_MULT = 10, 3.0
 BAR1 = 60_000
 WIN_BARS = 5                    # 訊號那根 5 分 K＝5 根 1 分 K
-CVD_FLAT = 0.05                 # CVD 變化不到這段成交量的 5% → 持平
+CVD_FLAT = 0.05                 # （舊版 VER 1 用）CVD 變化不到這段成交量的 5% → 持平
+LINE_BARS = 96                  # CVD 線型看訊號前 8 小時（96 根 5 分 K）
+PIV = 3                         # 轉折高低點：左右各 3 根都比它低（高）
 OI_FLAT = 0.0002                # OI 變化不到 0.02% → 持平
 DEPTH_PCT = 0.05                # 訂單簿看現價上下 5%
 DEPTH_FLAT = 0.05               # 買賣差不到 5% → 差不多
@@ -34,7 +38,7 @@ SPOT_EX = ('binance', 'okx', 'bybit', 'coinbase')
 _mk = {'t': 0, 'fut': {}, 'spot': {}}
 
 # 配分（l 名稱、m 滿分、mid 抓不到時給的中間分）
-W = {'cvd': (8, 4), 'st': (5, 3), 'oi': (3, 2), 'depth': (2, 1), 'fund': (2, 1)}
+W = {'cvd': (6, 3), 'st': (9, 5), 'oi': (3, 2), 'depth': (2, 1)}      # 共 20 分；超級趨勢比 CVD 重要（2027/1/1）
 
 
 # ---------------------------------------------------------------- Coinalyze 市場清單（多家交易所）
@@ -109,6 +113,86 @@ def _cvd(syms, t0, t1):
     if not bars:
         return None
     return delta, vol, len(bars)
+
+
+def _cvd_line(syms, t_end):
+    """訊號前 LINE_BARS 根 5 分 K（到 t_end 為止，不含）每根的 CVD 變化接成一條線 → (線, 每根平均成交額, 最後一根時間)。"""
+    import data_sop
+    if not syms:
+        return None
+    t_start = t_end - LINE_BARS * 300_000
+    rows = data_sop._cz_get('/ohlcv-history', {'symbols': ','.join(syms), 'interval': '5min',
+                                                'from': t_start // 1000 - 300, 'to': t_end // 1000 + 60}) or []
+    d, vol = {}, {}
+    for r in rows:
+        usd = (syms.get(r.get('symbol')) or 'BASE_ASSET') != 'BASE_ASSET'
+        for h in r.get('history') or []:
+            t = int(h['t']) * 1000
+            if not (t_start <= t < t_end) or h.get('bv') is None:
+                continue
+            k = 1.0 if usd else (data_sop._f(h.get('c')) or 0)
+            v = data_sop._f(h.get('v')) or 0
+            bv = data_sop._f(h.get('bv')) or 0
+            d[t] = d.get(t, 0.0) + (2 * bv - v) * k
+            vol[t] = vol.get(t, 0.0) + v * k
+    if not d:
+        return None
+    line, acc = [], 0.0
+    for t in sorted(d):
+        acc += d[t]
+        line.append(acc)
+    return line, sum(vol.values()) / len(vol), max(d)
+
+
+def line_trend(line, avg_vol):
+    """照看線型圖的方式判斷 CVD 往上（1）、往下（-1）、盤整（0）→ (方向, 原因)。"""
+    n = len(line or [])
+    if n < 12:
+        return None, '資料不夠'
+    tol = max(avg_vol * 0.1, 1e-9)                  # 差不到一根平均成交額的 10% 當作一樣高
+    P = PIV
+    highs = [i for i in range(P, n - P) if line[i] == max(line[i - P:i + P + 1])]
+    lows = [i for i in range(P, n - P) if line[i] == min(line[i - P:i + P + 1])]
+    last = line[-1]
+    hi0 = line[highs[-1]] if highs else None
+    lo0 = line[lows[-1]] if lows else None
+    # ① 衝過前高又拐下來（假突破）／跌破前低又拐上來：最近 6 根的高（低）點回頭超過最近 2 小時振幅的 4 成
+    rng = max(line[-24:]) - min(line[-24:])
+    if rng > tol * 3:
+        rec = line[-6:]
+        pk, tr = max(rec), min(rec)
+        hp = [line[i] for i in highs if i < n - 6]      # 最近 6 根之前的前高、前低
+        lp = [line[i] for i in lows if i < n - 6]
+        if rec.index(pk) < len(rec) - 1 and pk - last > rng * 0.4 and (not hp or pk > hp[-1]):
+            return -1, '衝高後往下拐'
+        if rec.index(tr) < len(rec) - 1 and last - tr > rng * 0.4 and (not lp or tr < lp[-1]):
+            return 1, '探底後往上拐'
+    # ② 突破前高／跌破前低
+    if hi0 is not None and last > hi0 + tol:
+        return 1, '突破前高'
+    if lo0 is not None and last < lo0 - tol:
+        return -1, '跌破前低'
+    # ③ 高點、低點的排列
+    dh = line[highs[-1]] - line[highs[-2]] if len(highs) >= 2 else 0
+    dl = line[lows[-1]] - line[lows[-2]] if len(lows) >= 2 else 0
+    up_h, dn_h, up_l, dn_l = dh > tol, dh < -tol, dl > tol, dl < -tol
+    if dn_h and dn_l:
+        return -1, '高點、低點都越來越低'
+    if up_h and up_l:
+        return 1, '高點、低點都越來越高'
+    if dn_h and not up_l:
+        return -1, '高點越來越低'
+    if up_l and not dn_h:
+        return 1, '低點越來越高'
+    if dn_l and not up_h:
+        return -1, '低點越來越低'
+    if up_h and not dn_l:
+        return 1, '高點越來越高'
+    # ④ 最近一小時的斜率
+    ch = last - line[-13]
+    if abs(ch) > tol * 3:
+        return (1, '最近一小時往上') if ch > 0 else (-1, '最近一小時往下')
+    return 0, '盤整'
 
 
 def _oi(syms, t0, t1):
@@ -237,30 +321,25 @@ def collect(symbol, candle_time, tf='5m', funding=None, live=True, wait=True):
             mk = _markets()
             fs, ss = _syms(mk['fut'], base), _syms(mk['spot'], base)
             v['n_fut'], v['n_spot'] = len(fs), len(ss)
-            for _ in range(2):          # 1 分 K 剛收盤可能還沒進 Coinalyze：不夠 5 根就等 30 秒再抓一次
-                f = _cvd(fs, t0, t1)
-                s = _cvd(ss, t0, t1)
-                if not wait or ((f is None or f[2] >= nb) and (s is None or s[2] >= nb)):
+            last_t = t1 - 300_000       # 訊號那根 5 分 K（線的最後一點）
+            for _ in range(2):          # 剛收盤可能還沒進 Coinalyze：最後一根還沒有就等 30 秒再抓一次
+                f = _cvd_line(fs, t1)
+                s = _cvd_line(ss, t1)
+                if not wait or ((f is None or f[2] >= last_t) and (s is None or s[2] >= last_t)):
                     break
                 time.sleep(30)
-            if f:
-                v['cvd_f'] = _dir(f[0] / f[1] if f[1] else None, CVD_FLAT)
-                v['cvd_f_usd'] = round(f[0])
-            if s:
-                v['cvd_s'] = _dir(s[0] / s[1] if s[1] else None, CVD_FLAT)
-                v['cvd_s_usd'] = round(s[0])
+            for key, x in (('cvd_f', f), ('cvd_s', s)):
+                if x:
+                    dr, why = line_trend(x[0], x[1])
+                    if dr is not None:
+                        v[key], v[key + '_why'] = dr, why
+                        v[key + '_usd'] = round(x[0][-1] - x[0][-2]) if len(x[0]) > 1 else None
             o = _oi(fs, t0, t1)
             if o:
                 v['oi'] = _dir(o[0], OI_FLAT)
                 v['oi_pct'] = round(o[0] * 100, 3)
         except Exception as e:
             logger.info(f'[數據新版] {base} Coinalyze 抓不到: {e}')
-        if funding is None:
-            try:
-                funding = _funding(base)
-            except Exception as e:
-                logger.info(f'[數據新版] {base} 資金費率抓不到: {e}')
-        v['fund'] = funding
     if live:
         try:
             v['depth'] = _depth(symbol)
@@ -279,26 +358,27 @@ def score(v, direction):
     items = []
 
     def add(k, n, p):
-        items.append({'k': k, 'l': {'cvd': 'CVD', 'st': '超級趨勢', 'oi': '聚合OI', 'depth': '訂單簿', 'fund': '資金費率'}[k],
+        items.append({'k': k, 'l': {'cvd': 'CVD', 'st': '超級趨勢', 'oi': '聚合OI', 'depth': '訂單簿'}[k],
                       'n': n, 'p': p, 'm': W[k][0]})
 
-    cf, cs = v.get('cvd_f'), v.get('cvd_s')
-    if cf is None or cs is None:
-        add('cvd', '抓不到', W['cvd'][1])
-    elif cs == s and cf == s:
-        add('cvd', '順勢馬刺（現貨、合約都同方向）', 8)
-    elif cs == s and cf == -s:
-        add('cvd', '馬刺（現貨同向、合約反向，準備爆' + dn + '）', 4)
-    elif cs == -s and cf == -s:
-        add('cvd', '逆勢（現貨、合約都反方向）', 0)
-    else:
-        add('cvd', '其他（' + _word(cs, '現貨') + '、' + _word(cf, '合約') + '）', 2)
-
+    # 順序照看盤 SOP：訊號跳出來 → ① 先看超級趨勢 → ② 再看 CVD 有沒有跟訊號同方向→ ③ OI → ④ 訂單簿
     st = v.get('st')
     if st is None:
         add('st', '抓不到', W['st'][1])
     else:
-        add('st', ('綠線（多）' if st > 0 else '紅線（空）') + ('，順勢' if st == s else '，逆勢'), 5 if st == s else 0)
+        add('st', ('綠線（多）' if st > 0 else '紅線（空）') + ('，順勢' if st == s else '，逆勢'), W['st'][0] if st == s else 0)
+
+    cf, cs = v.get('cvd_f'), v.get('cvd_s')
+    if cf is None or cs is None:
+        add('cvd', '抓不到', W['cvd'][1])
+    else:
+        m = W['cvd'][0]
+        why = ''
+        if v.get('cvd_s_why') or v.get('cvd_f_why'):
+            why = '：現貨' + (v.get('cvd_s_why') or '') + '、合約' + (v.get('cvd_f_why') or '')
+        n_same = (cs == s) + (cf == s)          # 現貨、合約各自有沒有跟訊號同方向
+        word = {2: '兩條都同方向', 1: ('只有現貨同方向' if cs == s else '只有合約同方向'), 0: '都沒有同方向'}[n_same]
+        add('cvd', word + '（' + _word(cs, '現貨') + '、' + _word(cf, '合約') + why + '）', {2: m, 1: m // 2, 0: 0}[n_same])
 
     if v.get('oi') is None:
         add('oi', '抓不到', W['oi'][1])
@@ -316,13 +396,6 @@ def score(v, direction):
         word = '買單多' if side > 0 else '賣單多' if side < 0 else '買賣差不多'
         add('depth', f'{word}（{r * 100:+.0f}%）', 2 if side == s else 1 if side == 0 else 0)
 
-    f = v.get('fund')
-    if f is None:
-        add('fund', '抓不到', W['fund'][1])
-    else:
-        crowd = -1 if f < 0 else (1 if f > FUND_BASE else 0)      # 負的＝大家做空；偏高＝大家做多
-        p = 1 if crowd == 0 else (2 if crowd == -s else 0)
-        add('fund', f'{f * 100:.4f}%' + ('（大家做' + ('空' if crowd < 0 else '多') + '）' if crowd else '（正常）'), p)
 
     return items, sum(it['p'] for it in items)
 
@@ -339,8 +412,7 @@ def tags(v, direction):
     out = {}
     cf, cs = v.get('cvd_f'), v.get('cvd_s')
     if cf is not None and cs is not None:
-        out['cvd2'] = ('trend' if cs == s and cf == s else 'spur' if cs == s and cf == -s
-                       else 'against' if cs == -s and cf == -s else 'other')
+        out['cvd2'] = ('both' if cs == s and cf == s else 'spot' if cs == s else 'fut' if cf == s else 'none')
     if v.get('st') is not None:
         out['st'] = 'with' if v['st'] == s else 'against'
     if v.get('oi') is not None:
@@ -350,10 +422,6 @@ def tags(v, direction):
         r = d.get('r') or 0
         side = 0 if abs(r) < DEPTH_FLAT else (1 if r > 0 else -1)
         out['depth'] = 'with' if side == s else 'even' if side == 0 else 'against'
-    f = v.get('fund')
-    if f is not None:
-        crowd = -1 if f < 0 else (1 if f > FUND_BASE else 0)
-        out['fund2'] = 'normal' if crowd == 0 else ('other' if crowd == -s else 'same')
     return out
 
 
