@@ -1407,15 +1407,20 @@
 
         // CoinGlass 盤面（K 線圖＋CVD、持倉、多空比等指標，），用幣安永續合約
         var CG_1000 = { PEPE: 1, SHIB: 1, BONK: 1, FLOKI: 1, LUNC: 1, XEC: 1, SATS: 1, RATS: 1, CAT: 1, CHEEMS: 1, WHY: 1, X: 1, MOG: 1 };
-        // CG 按鈕：開自己的 CoinGlass Legend 看盤模板（CoinGlass 的模板網址沒辦法帶幣種，打開後在左上角換幣）
-        var CG_LEGEND = 'https://www.coinglass.com/zh-TW/legend/pM2XrTiP';
-        function cgUrl(base) {
-            return CG_LEGEND;
+        // CG 按鈕：開自己的 CoinGlass Legend 工作區，直接換到這個幣（幣安永續、5 分 K）
+        // 要先在 CoinGlass 打開模板 pM2XrTiP 按「儲存副本到我的工作區」一次（有登入的話電腦、手機都會同步）
+        var CG_LEGEND = 'https://www.coinglass.com/zh-TW/legend';
+        function cgUrl(sym) {
+            return CG_LEGEND + '?exchange=Binance&symbol=' + encodeURIComponent(cgPair(sym)) + '&interval=5m';
         }
 
         function cgLinkHtml(fullSymbol) {
             if (isStockSym(fullSymbol)) return '';   // 美股沒有 Coinglass
             return '<a class="tv-link" href="' + cgUrl(fullSymbol) + '" target="_blank" rel="noopener">CG</a>';
+        }
+        function cgPair(sym) {
+            var b = String(sym || '').split('/')[0].toUpperCase();
+            return (CG_1000[b] ? '1000' : '') + b + 'USDT';
         }
 
         function tvLinkHtml(fullSymbol) {
