@@ -18,6 +18,11 @@ CACHE_TTL_SECONDS = 24 * 60 * 60  # 24小時
 
 _cache_symbols = []
 _cache_time = 0
+_cache_ids = {}      # 代號 → CMC 編號（幣種 logo 用：s2.coinmarketcap.com/static/img/coins/64x64/編號.png）
+
+
+def logo_ids() -> dict:
+    return dict(_cache_ids)
 
 
 def get_top_symbols(force_refresh: bool = False) -> list:
@@ -47,6 +52,9 @@ def get_top_symbols(force_refresh: bool = False) -> list:
         symbols = [item['symbol'] for item in data.get('data', [])]
         if symbols:
             _cache_symbols = symbols
+            for item in data.get('data', []):
+                if item.get('symbol') and item.get('id'):
+                    _cache_ids.setdefault(str(item['symbol']).upper(), int(item['id']))
             _cache_time = now
             logger.info(f'已更新CMC前{TOP_N}大名單，共 {len(symbols)} 個幣種')
         return _cache_symbols
