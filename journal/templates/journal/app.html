@@ -11,6 +11,30 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('journal.static', filename='journal.css') }}?v={{ v }}">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+<script>
+// 跟訊號掃描「設定 → 主題」同一套配色（存在這台裝置；選「自訂」時用日誌自己的深色／淺色）
+(function() {
+    var XP = {
+        warm:  { mode: 'light', bg: '#F6F3EE', panel: '#FFFFFF', border: '#ECE6DC', nav: '#EFEBE4', text: '#2B2724', dim: '#8A8178', accent: '#E08A4B', pill: '#EBE6DE', on: '#1F1C1A', onText: '#FFFFFF', long: '#2F7D5B', short: '#B4473B', gold: '#C26A2C' },
+        dark:  { mode: 'dark', bg: '#0F1216', panel: '#171B21', border: '#262C35', nav: '#13171C', text: '#E8EAED', dim: '#8B939E', accent: '#F0A35E', pill: '#1E232A', on: '#E8EAED', onText: '#0F1216', long: '#3CCF8E', short: '#FF6B6B', gold: '#F5B841' },
+        cool:  { mode: 'light', bg: '#F2F5F9', panel: '#FFFFFF', border: '#E1E7EF', nav: '#E9EEF5', text: '#1C2433', dim: '#6B778A', accent: '#3B6FE0', pill: '#E4E9F1', on: '#1C2433', onText: '#FFFFFF', long: '#14935C', short: '#D14343', gold: '#A16207' },
+        green: { mode: 'light', bg: '#F3F2EC', panel: '#FFFFFF', border: '#E4E2D6', nav: '#EBE9E0', text: '#1F2A24', dim: '#77806F', accent: '#B8913A', pill: '#E6E4DA', on: '#1F3B2F', onText: '#F3EAD3', long: '#2C7A51', short: '#B5473A', gold: '#B8913A' }
+    };
+    var xt = {}; try { xt = JSON.parse(localStorage.getItem('xuanTheme') || '{}') || {}; } catch (e) {}
+    var P = XP[xt.preset] || (xt.preset === 'custom' ? null : XP.warm);
+    if (!P) return;
+    var v = { '--bg': P.bg, '--side': P.nav, '--surface': P.panel, '--surface-2': P.pill, '--line': P.border, '--line-2': P.border,
+              '--ink': P.text, '--ink-2': P.text, '--muted': P.dim, '--accent': P.accent, '--accent-soft': P.accent + '1A', '--link': P.accent,
+              '--amber': P.gold, '--amber-soft': P.gold + '1A', '--nav-active': P.pill, '--up': P.long, '--down': P.short };
+    for (var k in v) document.documentElement.style.setProperty(k, v[k]);
+    document.documentElement.dataset.xuanPreset = '1';
+    document.documentElement.style.colorScheme = P.mode;
+})();
+</script>
+<style>
+  .brand-name, .page h1, .page-title { font-family: 'Noto Serif TC', 'Songti TC', serif; }
+</style>
 </head>
 <body>
 <div class="app">
