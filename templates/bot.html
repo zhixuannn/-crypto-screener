@@ -6,6 +6,25 @@
 <title>自動下單（模擬盤）</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+<script>
+// 跟訊號掃描「設定 → 主題」同一套配色（存在這台裝置）
+(function() {
+    var XP = {
+        warm:  { mode: 'light', bg: '#F6F3EE', panel: '#FFFFFF', border: '#ECE6DC', nav: '#EFEBE4', text: '#2B2724', dim: '#8A8178', accent: '#E08A4B', pill: '#EBE6DE', on: '#1F1C1A', onText: '#FFFFFF', long: '#2F7D5B', short: '#B4473B', gold: '#C26A2C' },
+        dark:  { mode: 'dark', bg: '#0F1216', panel: '#171B21', border: '#262C35', nav: '#13171C', text: '#E8EAED', dim: '#8B939E', accent: '#F0A35E', pill: '#1E232A', on: '#E8EAED', onText: '#0F1216', long: '#3CCF8E', short: '#FF6B6B', gold: '#F5B841' },
+        cool:  { mode: 'light', bg: '#F2F5F9', panel: '#FFFFFF', border: '#E1E7EF', nav: '#E9EEF5', text: '#1C2433', dim: '#6B778A', accent: '#3B6FE0', pill: '#E4E9F1', on: '#1C2433', onText: '#FFFFFF', long: '#14935C', short: '#D14343', gold: '#A16207' },
+        green: { mode: 'light', bg: '#F3F2EC', panel: '#FFFFFF', border: '#E4E2D6', nav: '#EBE9E0', text: '#1F2A24', dim: '#77806F', accent: '#B8913A', pill: '#E6E4DA', on: '#1F3B2F', onText: '#F3EAD3', long: '#2C7A51', short: '#B5473A', gold: '#B8913A' }
+    };
+    var xt = {}; try { xt = JSON.parse(localStorage.getItem('xuanTheme') || '{}') || {}; } catch (e) {}
+    var P = XP[xt.preset] || (xt.preset === 'custom' ? null : XP.warm);
+    if (!P) return;
+    var v = { '--bg': P.bg, '--panel': P.panel, '--cell': P.pill, '--border': P.border, '--text': P.text, '--text-dim': P.dim,
+              '--accent': P.accent, '--on-accent': '#FFFFFF', '--long': P.long, '--short': P.short, '--gold': P.gold, '--pill-on': P.on, '--pill-on-text': P.onText };
+    for (var k in v) document.documentElement.style.setProperty(k, v[k]);
+    document.documentElement.setAttribute('data-mode', P.mode);
+})();
+</script>
 <style>
     :root {
         /* 淺色版 */
@@ -13,6 +32,10 @@
         --accent: #0B7BC2; --on-accent: #FFFFFF; --long: #12A66A; --short: #E0435A; --gold: #B7791F;
     }
     * { box-sizing: border-box; }
+    .top h1, .card h2 { font-family: 'Noto Serif TC', 'Songti TC', serif; }
+    .ghost { background: var(--panel) !important; }
+    .coin-ico { width: 20px; height: 20px; border-radius: 50%; vertical-align: middle; margin-right: 6px; display: inline-block; }
+    .coin-ico.lt { display: inline-flex; align-items: center; justify-content: center; background: rgba(224,138,75,.16); color: var(--accent); font-size: 11px; font-weight: 700; }
     body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
     .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 60px; }
     .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -141,6 +164,13 @@ var STOCK_DN = { NCSISP5002USD: 'SP500', NCSINASDAQ1002USD: 'NASDAQ100', NCSIRUS
 function dispSym(sym) { var b = String(sym || '').split('/')[0]; if (STOCK_DN[b]) return STOCK_DN[b]; var m = /^NCS[IK](.+?)2USD$/.exec(b); return m ? m[1] : b; }
 
 var TOK = {{ tok|tojson }};
+var STOCKS6 = ['NASDAQ100', 'SP500', 'DOWJONES', 'RUSSELL2000', 'NVDA', 'SPCX'];
+function coinLogo(name) {   // 幣種 logo（開源 cryptocurrency-icons）；美股、沒有圖示的用首字母
+    var b = String(name || '').toUpperCase().split('/')[0].replace(/^1000+/, '');
+    var letter = '<span class="coin-ico lt">' + esc(b.charAt(0) || '?') + '</span>';
+    if (!b || STOCKS6.indexOf(b) >= 0 || /^NCS/.test(b) || /[^A-Z0-9]/.test(b)) return letter;
+    return '<img class="coin-ico" alt="" loading="lazy" src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg" onerror="this.outerHTML=\'<span class=&quot;coin-ico lt&quot;>' + esc(b.charAt(0)) + '</span>\'">';
+}
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function px(v) { if (v == null) return '—'; var n = Number(v); return n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(4) : n.toPrecision(4); }
 function pts(d) { var a = Math.abs(d); return (d < 0 ? '−' : '+') + (a >= 100 ? a.toFixed(1) : a >= 10 ? a.toFixed(2) : a >= 1 ? a.toFixed(3) : a.toPrecision(3)); }
@@ -194,7 +224,7 @@ function renderConfirm() {
     var box = document.getElementById('confirmBox'), j = CF.j, o = j.order, L = o.direction === 'long';
     var pending = o.status === 'pending', pl = pending ? cfPlan() : null;
     var strat = stratName(o.strategy);
-    var h = '<div class="card"><div class="bar"><b style="font-size:19px">' + esc(dispSym(o.symbol)) + '</b><span class="side ' + (L ? 'long' : 'short') + '">' + (L ? '▲ 做多' : '▼ 做空') + '</span>' +
+    var h = '<div class="card"><div class="bar"><b style="font-size:19px">' + coinLogo(dispSym(o.symbol)) + esc(dispSym(o.symbol)) + '</b><span class="side ' + (L ? 'long' : 'short') + '">' + (L ? '▲ 做多' : '▼ 做空') + '</span>' +
             '<span class="small">' + strat + '・' + esc(o.timeframe) + '・' + tm(o.created_at) + (o.score != null ? '・<b style="color:var(--text)">' + o.score + ' 分</b>' : '') + '</span></div>';
     // 分數明細（跟幣種放同一格）
     var sc = j.score || {}, det = sc.detail || [];
@@ -364,7 +394,7 @@ function renderList(j) {
             '<table><thead><tr><th>時間</th><th>幣</th><th>策略</th><th>方向</th><th>週期</th><th>進場</th><th>風險</th><th>倍數</th><th>狀態</th><th>成交價</th><th>數量</th><th>槓桿</th><th>盈虧</th><th>網站記的結果</th></tr></thead><tbody>' +
             rows.map(function(o) {
                 var L = o.direction === 'long';
-                return '<tr><td>' + tm(o.created_at) + '</td><td>' + (o.status === 'pending' || o.status === 'working' ? '<a href="/bot/confirm/' + encodeURIComponent(o.tok) + '">' + esc(dispSym(o.symbol)) + '</a>' : esc(dispSym(o.symbol))) + '</td>' +
+                return '<tr><td>' + tm(o.created_at) + '</td><td>' + (o.status === 'pending' || o.status === 'working' ? '<a href="/bot/confirm/' + encodeURIComponent(o.tok) + '">' + coinLogo(dispSym(o.symbol)) + esc(dispSym(o.symbol)) + '</a>' : coinLogo(dispSym(o.symbol)) + esc(dispSym(o.symbol))) + '</td>' +
                        '<td>' + stratName(o.strategy) + '</td>' +
                        '<td class="' + (L ? 'pos' : 'neg') + '">' + (L ? '做多' : '做空') + '</td><td>' + esc(o.timeframe) + '</td>' +
                        '<td>' + (o.entry_type === 'limit' ? '掛限價' : o.entry_type === 'market' ? '市價' : (o.status === 'placed' || o.status === 'closed' ? '市價' : '<span class="dim">—</span>')) + '</td>' +
@@ -417,7 +447,7 @@ function fTable(list, off) {
     return '<table class="ftab"><thead><tr><th>商品</th><th class="c pos">做多</th><th class="c neg">做空</th><th></th></tr></thead><tbody>' +
         list.map(function(x, i) {
             var k = off + i;
-            return '<tr><td>' + esc(x.name) + '</td>' +
+            return '<tr><td>' + coinLogo(x.name) + esc(x.name) + '</td>' +
                    '<td class="c"><input type="checkbox" data-sym="' + k + '" data-d="long"' + (x.long ? ' checked' : '') + '></td>' +
                    '<td class="c"><input type="checkbox" data-sym="' + k + '" data-d="short"' + (x.short ? ' checked' : '') + '></td>' +
                    '<td class="c"><button type="button" class="xbtn" data-rm="' + k + '" title="從清單移除">✕</button></td></tr>';
@@ -555,7 +585,7 @@ function renderDir(msg) {
         '<div class="small" style="margin-top:6px;color:var(--gold)">' + (d.flip ? '今天已換偏見：明天早上 8:00 會自動變回「跟著偏見」' : '按「今日換偏見」只管今天，明天早上 8:00 自動變回來') + '</div>' +
         '<table class="dtab" style="margin-top:8px"><thead><tr><th>商品</th><th>今日偏見</th><th>規則</th><th>今天會收</th></tr></thead><tbody>' +
         d.rows.map(function(r) {
-            return '<tr><td><b>' + esc(r.name) + '</b>' + (r.stock ? '<span class="dtag">美股</span>' : '') + '</td>' +
+            return '<tr><td>' + coinLogo(r.name) + '<b>' + esc(r.name) + '</b>' + (r.stock ? '<span class="dtag">美股</span>' : '') + '</td>' +
                 '<td>' + (r.bias > 0 ? '🟢 多' : r.bias < 0 ? '🔴 空' : '<span class="small">抓不到</span>') + '</td>' +
                 '<td><select class="dsel" data-dname="' + esc(r.name) + '">' + DMODES.map(function(m) { return '<option value="' + m[0] + '"' + (r.mode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('') + '</select></td>' +
                 '<td>' + take(r) + '</td></tr>';
@@ -563,7 +593,7 @@ function renderDir(msg) {
         '<div class="small" style="margin-top:6px">' + (msg || '改了馬上生效（商品清單在下面「要跳的訊號」新增／移除）') + '</div>' +
         '<div class="fsec">最近被擋掉的訊號</div>' +
         (d.blocked && d.blocked.length ? '<table class="dtab"><thead><tr><th>時間</th><th>訊號</th><th>原因</th></tr></thead><tbody>' + d.blocked.map(function(b) {
-            return '<tr><td>' + tm(b.t) + '</td><td>' + esc(b.name) + ' ' + (b.strat === 'lict' ? '獵豹' : '3+1') + ' ' + (b.dir === 'long' ? '<span class="pos">做多</span>' : '<span class="neg">做空</span>') + '</td><td class="small">' + esc(b.why) + '</td></tr>';
+            return '<tr><td>' + tm(b.t) + '</td><td>' + coinLogo(b.name) + esc(b.name) + ' ' + (b.strat === 'lict' ? '獵豹' : '3+1') + ' ' + (b.dir === 'long' ? '<span class="pos">做多</span>' : '<span class="neg">做空</span>') + '</td><td class="small">' + esc(b.why) + '</td></tr>';
         }).join('') + '</tbody></table>' : '<div class="small">還沒有被擋掉的訊號</div>');
     document.getElementById('dbody').innerHTML = h;
 }
