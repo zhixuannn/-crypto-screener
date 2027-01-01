@@ -978,7 +978,8 @@ def _journal_logged_in() -> bool:
 
 @app.route('/')
 def index():
-    return render_template('index.html', timeframe='＋'.join(SCAN_TIMEFRAMES), show_journal=_journal_logged_in())
+    return render_template('index.html', timeframe='＋'.join(SCAN_TIMEFRAMES), show_journal=_journal_logged_in(),
+                           cmc_ids=cmc_client.logo_ids())
 
 
 @app.route('/api/data')
@@ -1158,7 +1159,7 @@ def _bot_guard():
 @app.route('/bot')
 @app.route('/bot/confirm/<tok>')
 def bot_page(tok=None):
-    return render_template('bot.html', tok=tok or '', logged_in=_journal_logged_in())
+    return render_template('bot.html', tok=tok or '', logged_in=_journal_logged_in(), cmc_ids=cmc_client.logo_ids())
 
 
 @app.route('/api/bot/state')
