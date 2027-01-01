@@ -526,10 +526,11 @@ def advice(v, direction):
             tips.append('OI 減少：主要是平倉在推，衝完容易回測，別追在長 K 的尾巴。')
     if d:
         side, _ = depth_side(d)
+        more = '變多' if d.get('chg') is not None else '比較多'
         if side == -s:
-            tips.append('訂單簿（參考）：' + ('上面' if s > 0 else '下面') + '掛單變多，有人在擋；如果價格' + up + '不動就要小心。')
+            tips.append('訂單簿（參考）：' + ('上面' if s > 0 else '下面') + '掛單' + more + '，有人在擋；如果價格' + up + '不動就要小心。')
         elif side == s:
-            tips.append('訂單簿（參考）：' + ('下面' if s > 0 else '上面') + '掛單變多，有人在幫忙撐。')
+            tips.append('訂單簿（參考）：' + ('下面' if s > 0 else '上面') + '掛單' + more + '，有人在幫忙撐。')
     if st == s and cs == s and cf == s and (oi or 0) > 0:
         tips.insert(0, '整體：數據全部同方向，是最好的情況。')
     return tips
