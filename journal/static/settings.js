@@ -56,7 +56,7 @@ PAGES.settings = (page, params = []) => {
     row('st_api', 'API 串接', 'BingX 唯讀同步', state.sync.has_keys ? '已連線' : '前往', '#/api'),
     row('st_import', '資料匯入', 'BingX CSV 歷史交易', '先預覽再匯入', '#/settings/import'),
     row('st_bell', '通知設定', '復盤、待補完、紙上驗證與同步提醒', onCount ? `已開 ${onCount} 項` : '尚未開啟', '#/settings/notify'),
-    row('st_palette', '外觀模式', '深色 / 淺色', themeToggle(), null),
+    row('st_palette', '外觀模式', document.documentElement.dataset.xuanPreset ? '跟著「訊號掃描 → 設定 → 主題」（要用這裡的深色／淺色，請在那邊選「自訂」）' : '深色 / 淺色', document.documentElement.dataset.xuanPreset ? null : themeToggle(), null),
     row('st_export', '資料匯出', 'CSV 與 Email 備份', '可使用', '#/settings/export'),
     row('st_shield', '安全設定', '密碼與登入方式', '查看', '#/settings/security'),
     row('st_info', '關於我們', '版本與更新', (state.about || {}).version || '—', '#/settings/about')));
