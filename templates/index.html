@@ -1193,8 +1193,16 @@
             var cls = 'coin-ico' + (size ? ' ' + size : '');
             var letter = '<span class="' + cls + ' lt">' + escapeHtml(b.charAt(0) || '?') + '</span>';
             if (!b || STOCK_NAMES[b] || STOCK_JS[b] || /[^A-Z0-9]/.test(b)) return letter;
-            return '<img class="' + cls + '" alt="" loading="lazy" src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg"' +
-                   ' onerror="this.outerHTML=\'<span class=&quot;' + cls + ' lt&quot;>' + escapeHtml(b.charAt(0)) + '</span>\'">';
+            return '<img class="' + cls + '" alt="" loading="lazy" data-b="' + b + '" src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg"' +
+                   ' onerror="coinLogoErr(this)">';
+        }
+        // 開源圖示庫沒有的（比較新的幣，例如 HYPE、ENA、SUI），改用 CoinMarketCap 的 logo；再沒有就用首字母
+        var CMC_IDS = {{ (cmc_ids or {})|tojson }};
+        function coinLogoErr(img) {
+            var b = img.getAttribute('data-b') || '', id = CMC_IDS[b];
+            if (id && !img.getAttribute('data-cmc')) { img.setAttribute('data-cmc', '1'); img.src = 'https://s2.coinmarketcap.com/static/img/coins/64x64/' + id + '.png'; return; }
+            var sp = document.createElement('span'); sp.className = img.className + ' lt'; sp.textContent = b.charAt(0) || '?';
+            img.replaceWith(sp);
         }
         function isStockSym(sym) { var b = String(sym || '').split('/')[0]; return /^NCS[IK].+2USD$/.test(b) || !!STOCK_NAMES[b]; }
         function dispSym(sym) {
