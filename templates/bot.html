@@ -169,16 +169,21 @@ var STOCKS6 = ['NASDAQ100', 'SP500', 'DOWJONES', 'RUSSELL2000', 'NVDA', 'SPCX'];
 var TV_LOGO = { SP500: 'indices/s-and-p-500', NASDAQ100: 'indices/nasdaq-100', DOWJONES: 'indices/dow-30', RUSSELL2000: 'indices/russell-2000', NVDA: 'nvidia', SPCX: 'spacex', WLFI: 'crypto/XTVCWLFIO' };
 function coinLogo(name) {
     var b = String(name || '').toUpperCase().split('/')[0].replace(/^1000+/, '');
-    if (!b || /^NCS/.test(b) || /[^A-Z0-9]/.test(b)) return '<span class="coin-ico lt">' + esc(b.charAt(0) || '?') + '</span>';
-    var id = TV_LOGO[b] || ((STOCKS6.indexOf(b) >= 0 ? '' : 'crypto/XTVC') + b);
-    return '<img class="coin-ico" alt="" loading="lazy" data-b="' + b + '" src="https://s3-symbol-logo.tradingview.com/' + id + '.svg" onerror="coinLogoErr(this)">';
+    var mm = /^NCS[IK](.+)2USD$/.exec(b), stk = STOCKS6.indexOf(b) >= 0 || !!mm;
+    if (mm) b = mm[1];
+    if (!b || /[^A-Z0-9]/.test(b)) return '<span class="coin-ico lt">' + esc(b.charAt(0) || '?') + '</span>';
+    var src = TV_LOGO[b] ? 'https://s3-symbol-logo.tradingview.com/' + TV_LOGO[b] + '.svg'
+            : stk ? 'https://financialmodelingprep.com/image-stock/' + b + '.png'
+            : 'https://s3-symbol-logo.tradingview.com/crypto/XTVC' + b + '.svg';
+    return '<img class="coin-ico" alt="" loading="lazy" data-b="' + b + '"' + (stk ? ' data-stk="1"' : '') + ' src="' + src + '" onerror="coinLogoErr(this)">';
 }
 var CMC_IDS = {{ (cmc_ids or {})|tojson }};
 function coinLogoErr(img) {
     var b = img.getAttribute('data-b') || '', step = +(img.getAttribute('data-step') || 0) + 1;
     img.setAttribute('data-step', step);
-    if (step === 1 && !TV_LOGO[b] && STOCKS6.indexOf(b) < 0) { img.src = 'https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg'; return; }
+    if (step === 1 && !TV_LOGO[b] && !img.getAttribute('data-stk')) { img.src = 'https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg'; return; }
     if (step <= 2 && CMC_IDS[b]) { img.setAttribute('data-step', 2); img.src = 'https://s2.coinmarketcap.com/static/img/coins/64x64/' + CMC_IDS[b] + '.png'; return; }
+    if (step <= 3 && !img.getAttribute('data-stk') && b.length >= 3) { img.setAttribute('data-step', 3); img.src = 'https://financialmodelingprep.com/image-stock/' + b + '.png'; return; }
     var sp = document.createElement('span'); sp.className = img.className + ' lt'; sp.textContent = b.charAt(0) || '?';
     img.replaceWith(sp);
 }
