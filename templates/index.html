@@ -417,6 +417,9 @@
         .score-badge { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; background: var(--cell); border-radius: 6px; padding: 2px 6px; color: var(--text-dim); }
         .score-badge.hi { color: var(--long); background: var(--long-soft); }
         .score-badge.mid { color: var(--gold); background: var(--gold-soft); }
+        .ds-ref { color: var(--text-dim); font-size: 11.5px; }
+        .ds-tips { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 12.5px; }
+        .ds-tips ul { margin: 4px 0 0; padding-left: 18px; } .ds-tips li { margin: 2px 0; }
         .cc-ds { display: flex; flex-wrap: wrap; gap: 5px; margin: -2px 0 10px; }
         .cc-di { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--cell); color: var(--text-dim); cursor: help; white-space: nowrap; }
         .cc-di b { font-weight: 700; }
@@ -1544,11 +1547,19 @@
             if (rel === 'none') return '⚠ 數據無偏見，要注意';
             return '數據無資料';
         }
+        // 數據一行：分數／滿分＋白話；滿分 0 的（訂單簿）只當參考
+        function dsLine(i) {
+            return escapeHtml(i.l) + (i.m ? ' <b>' + i.p + '/' + i.m + '</b>　' : '<span class="ds-ref">（參考）</span>　') + escapeHtml(i.n || '');
+        }
+        function dsTips(tips) {
+            if (!tips || !tips.length) return '';
+            return '<div class="ds-tips"><b>建議</b><ul>' + tips.map(function(t) { return '<li>' + escapeHtml(t) + '</li>'; }).join('') + '</ul></div>';
+        }
         // 新版數據 SOP 的數據框：每一項一行（分數／滿分＋白話）
         function dsV2Html(s) {
             var m = s.mix;
             if (!m || !m.v2) return '';
-            var lines = m.data.map(function(d) { return escapeHtml(d.l) + ' <b>' + d.p + '/' + d.m + '</b>　' + escapeHtml(d.n || ''); }).join('<br>');
+            var lines = m.data.map(dsLine).join('<br>') + dsTips(m.tips);
             var rel = m.data_part >= 14 ? 'sup' : m.data_part <= 7 ? 'opp' : 'none';
             var word = rel === 'sup' ? '　✓ 數據跟訊號同方向' : rel === 'opp' ? '　✗ 數據跟訊號反方向' : '　數據普通';
             return '<div class="ds-box ' + rel + '"><div class="ds-h">數據 ' + m.data_part + '/20' + word + '</div>' + lines + '</div>';
@@ -1573,7 +1584,7 @@
             if (!m || !m.v2) return '';
             var short = { 'CVD': 'CVD', '超級趨勢': '超趨', '聚合OI': 'OI', '訂單簿': '訂單簿', '資金費率': '費率' };
             return '<div class="cc-ds">' + m.data.map(function(d) {
-                var cls = d.n === '抓不到' ? 'zero' : d.p >= d.m ? 'full' : d.p > 0 ? 'part' : 'zero';
+                var cls = !d.m ? 'ref' : d.n === '抓不到' ? 'zero' : d.p >= d.m ? 'full' : d.p > 0 ? 'part' : 'zero';
                 var word = d.l === '資金費率' ? ((d.n || '').match(/（(.*?)）/) || ['', d.n || ''])[1] :
                            (d.n || '').replace(/（.*$/, '').replace(/[，,].*$/, '').replace(/\s*[+-]?\d.*%$/, '');
                 return '<span class="cc-di ' + cls + '" title="' + escapeHtml(d.l + ' ' + d.p + '/' + d.m + '：' + (d.n || '')) + '"><b>' + escapeHtml(short[d.l] || d.l) + '</b> ' + escapeHtml(word) + '</span>';
@@ -1600,7 +1611,7 @@
             var col = function(side, label) {
                 var d = x[side], cls = d.total >= 14 ? 'sup' : d.total <= 7 ? 'opp' : 'none';
                 return '<div class="ds-box ' + cls + '" style="flex:1;min-width:240px"><div class="ds-h">' + label + '　數據 ' + d.total + '/20</div>' +
-                    d.items.map(function(i) { return escapeHtml(i.l) + ' <b>' + i.p + '/' + i.m + '</b>　' + escapeHtml(i.n || ''); }).join('<br>') + '</div>';
+                    d.items.map(dsLine).join('<br>') + dsTips(d.tips) + '</div>';
             };
             return '<div class="ds-wrap"><div class="ds-full"><h3>數據（新版 SOP）</h3>' +
                 '<div style="display:flex;gap:12px;flex-wrap:wrap">' + col('long', '如果做多') + col('short', '如果做空') + '</div>' +
