@@ -165,17 +165,20 @@ function dispSym(sym) { var b = String(sym || '').split('/')[0]; if (STOCK_DN[b]
 
 var TOK = {{ tok|tojson }};
 var STOCKS6 = ['NASDAQ100', 'SP500', 'DOWJONES', 'RUSSELL2000', 'NVDA', 'SPCX'];
-function coinLogo(name) {   // 幣種 logo（開源 cryptocurrency-icons）；美股、沒有圖示的用首字母
+// 幣種 logo：先用 TradingView 的（幣、美股、指數都有）→ 開源 cryptocurrency-icons → CoinMarketCap → 首字母
+var TV_LOGO = { SP500: 'indices/s-and-p-500', NASDAQ100: 'indices/nasdaq-100', DOWJONES: 'indices/dow-30', RUSSELL2000: 'indices/russell-2000', NVDA: 'nvidia', SPCX: 'spacex', WLFI: 'crypto/XTVCWLFIO' };
+function coinLogo(name) {
     var b = String(name || '').toUpperCase().split('/')[0].replace(/^1000+/, '');
-    var letter = '<span class="coin-ico lt">' + esc(b.charAt(0) || '?') + '</span>';
-    if (!b || STOCKS6.indexOf(b) >= 0 || /^NCS/.test(b) || /[^A-Z0-9]/.test(b)) return letter;
-    return '<img class="coin-ico" alt="" loading="lazy" data-b="' + b + '" src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg" onerror="coinLogoErr(this)">';
+    if (!b || /^NCS/.test(b) || /[^A-Z0-9]/.test(b)) return '<span class="coin-ico lt">' + esc(b.charAt(0) || '?') + '</span>';
+    var id = TV_LOGO[b] || ((STOCKS6.indexOf(b) >= 0 ? '' : 'crypto/XTVC') + b);
+    return '<img class="coin-ico" alt="" loading="lazy" data-b="' + b + '" src="https://s3-symbol-logo.tradingview.com/' + id + '.svg" onerror="coinLogoErr(this)">';
 }
-// 開源圖示庫沒有的（比較新的幣），改用 CoinMarketCap 的 logo；再沒有就用首字母
 var CMC_IDS = {{ (cmc_ids or {})|tojson }};
 function coinLogoErr(img) {
-    var b = img.getAttribute('data-b') || '', id = CMC_IDS[b];
-    if (id && !img.getAttribute('data-cmc')) { img.setAttribute('data-cmc', '1'); img.src = 'https://s2.coinmarketcap.com/static/img/coins/64x64/' + id + '.png'; return; }
+    var b = img.getAttribute('data-b') || '', step = +(img.getAttribute('data-step') || 0) + 1;
+    img.setAttribute('data-step', step);
+    if (step === 1 && !TV_LOGO[b] && STOCKS6.indexOf(b) < 0) { img.src = 'https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg'; return; }
+    if (step <= 2 && CMC_IDS[b]) { img.setAttribute('data-step', 2); img.src = 'https://s2.coinmarketcap.com/static/img/coins/64x64/' + CMC_IDS[b] + '.png'; return; }
     var sp = document.createElement('span'); sp.className = img.className + ' lt'; sp.textContent = b.charAt(0) || '?';
     img.replaceWith(sp);
 }
