@@ -134,7 +134,6 @@ def lookup(raw_symbol: str) -> dict:
 
     with ThreadPoolExecutor(max_workers=7) as pool:
         f_market = pool.submit(job_market)
-        f_okx = pool.submit(job_okx)
         f_ticker = pool.submit(job_ticker)
         f_gather = pool.submit(xuan_scoring.gather, symbol, '5m')
         f_lights = pool.submit(job_lights)
@@ -144,7 +143,7 @@ def lookup(raw_symbol: str) -> dict:
         lights = f_lights.result()
         c6h = f_6h.result()
         market = f_market.result() or {}
-        okx = f_okx.result()
+        okx = None      # 舊版 OKX 15 分鐘多空比、CVD 12/31 停用
         sop = None      # 舊版 15 分鐘數據分析 12/31 停用
 
     sop2v = None
