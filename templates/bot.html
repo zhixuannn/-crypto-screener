@@ -169,7 +169,15 @@ function coinLogo(name) {   // 幣種 logo（開源 cryptocurrency-icons）；�
     var b = String(name || '').toUpperCase().split('/')[0].replace(/^1000+/, '');
     var letter = '<span class="coin-ico lt">' + esc(b.charAt(0) || '?') + '</span>';
     if (!b || STOCKS6.indexOf(b) >= 0 || /^NCS/.test(b) || /[^A-Z0-9]/.test(b)) return letter;
-    return '<img class="coin-ico" alt="" loading="lazy" src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg" onerror="this.outerHTML=\'<span class=&quot;coin-ico lt&quot;>' + esc(b.charAt(0)) + '</span>\'">';
+    return '<img class="coin-ico" alt="" loading="lazy" data-b="' + b + '" src="https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg" onerror="coinLogoErr(this)">';
+}
+// 開源圖示庫沒有的（比較新的幣），改用 CoinMarketCap 的 logo；再沒有就用首字母
+var CMC_IDS = {{ (cmc_ids or {})|tojson }};
+function coinLogoErr(img) {
+    var b = img.getAttribute('data-b') || '', id = CMC_IDS[b];
+    if (id && !img.getAttribute('data-cmc')) { img.setAttribute('data-cmc', '1'); img.src = 'https://s2.coinmarketcap.com/static/img/coins/64x64/' + id + '.png'; return; }
+    var sp = document.createElement('span'); sp.className = img.className + ' lt'; sp.textContent = b.charAt(0) || '?';
+    img.replaceWith(sp);
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function px(v) { if (v == null) return '—'; var n = Number(v); return n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(4) : n.toPrecision(4); }
