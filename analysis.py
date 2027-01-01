@@ -362,7 +362,7 @@ def query(filters: dict, group: str = None, trades: int = 0, scope: dict = None)
         logger.debug(f'[績效分析] 選項筆數算不出來: {e}')
     if trades:
         keep = ('id', 'symbol', 'strategy', 'tf', 'dir', 'win', 'r', 'candle_time', 'closed_at', 'sess', 'score', 'score_mix', 'lights',
-                'bias_done', 'warns', 'data_rel', 'data_strength', 'hold_min')
+                'bias_done', 'warns', 'data_rel', 'data_strength', 'hold_min', 'cvd2')
         res['trades'] = [{k: r.get(k) for k in keep} for r in sorted(sel, key=lambda x: -(x['candle_time'] or 0))[:trades]]
     return res
 
