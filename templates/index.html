@@ -420,6 +420,19 @@
         .ds-ref { color: var(--text-dim); font-size: 11.5px; }
         .ds-tips { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 12.5px; }
         .ds-tips ul { margin: 4px 0 0; padding-left: 18px; } .ds-tips li { margin: 2px 0; }
+        .viz-2 { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 14px; }
+        @media (max-width: 900px) { .viz-2 { grid-template-columns: 1fr; } }
+        .chart-title .count { font-weight: 400; color: var(--text-dim); font-size: 12px; }
+        .viz-box { width: 100%; overflow-x: auto; } .viz-box svg { display: block; max-width: 100%; height: auto; }
+        .viz-box svg text { font-family: inherit; }
+        .viz-ins { margin-top: 10px; font-size: 12.5px; background: var(--cell); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; line-height: 1.6; }
+        .viz-ins b { color: var(--accent); }
+        .viz-coins { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+        .viz-coin { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px 8px; cursor: pointer; transition: transform .12s, border-color .12s; }
+        .viz-coin:hover { transform: translateY(-2px); border-color: var(--accent); }
+        .viz-coin .h { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; } .viz-coin .h .coin-ico { margin-right: 0; }
+        .viz-coin .r { margin-left: auto; font-size: 12.5px; } .viz-coin .s { color: var(--text-dim); font-size: 11.5px; margin-top: 2px; }
+        .viz-coin svg { display: block; width: 100%; height: 44px; margin-top: 6px; }
         .cc-ds { display: flex; flex-wrap: wrap; gap: 5px; margin: -2px 0 10px; }
         .cc-di { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--cell); color: var(--text-dim); cursor: help; white-space: nowrap; }
         .cc-di b { font-weight: 700; }
@@ -820,6 +833,8 @@
                 <div class="panel"><div class="chart-title">累計 R 數曲線</div><div id="curveBox"></div></div>
                 <div class="panel"><div class="chart-title">輸贏比例</div><div id="donutBox"></div></div>
             </div>
+            <div class="panel st-gap"><div class="chart-title">每日盈虧日曆<span class="count">一格一天，綠＝賺、紅＝虧，越深越多；滑過去看當天幾筆、幾 R</span></div><div id="vizCal" class="viz-box"></div></div>
+            <div class="panel st-gap"><div class="chart-title">輸贏條碼<span class="count">每一筆一根：往上＝贏、往下＝輸，看連勝、連敗的節奏</span></div><div id="vizBar" class="viz-box"></div></div>
 
             <div class="section-head"><span class="sh-left">做多／做空</span></div>
             <div class="panel" id="lsBox"><div class="empty">載入中...</div></div>
@@ -867,6 +882,10 @@
                 <div class="panel"><div class="chart-title">時段勝率</div><div id="sessBox"></div></div>
                 <div class="panel"><div class="chart-title">星期幾</div><div id="weekBox"></div></div>
             </div>
+            <div class="viz-2 st-gap">
+                <div class="panel"><div class="chart-title">24 小時勝率時鐘<span class="count">繞一圈＝一天（台灣時間），越長勝率越高；虛線圈＝50%</span></div><div id="vizClock" class="viz-box"></div></div>
+                <div class="panel"><div class="chart-title">星期 × 幾點<span class="count">綠＝勝率高、紅＝低；少於 3 筆的格子是淡的</span></div><div id="vizHeat" class="viz-box"></div></div>
+            </div>
             <div class="panel st-gap"><div class="chart-title">持有時間<span class="count" id="holdMed"></span></div><div id="holdBox"></div></div>
             </div>
 
@@ -882,6 +901,7 @@
             <div class="panel st-gap"><div class="chart-title">訊號驗算<span class="count">用 BingX 定案後的完整 K 線、照同一套 3+1 從頭重跑，重跑沒有的訊號標成無效、不算進統計</span></div><div id="auditBox"><div class="empty">載入中...</div></div></div>
 
             <div class="section-head"><span class="sh-left">單子本身</span></div>
+            <div class="panel st-gap"><div class="chart-title">進場後最多走多遠<span class="count">每個點＝一筆：越右＝最多賺到越多、越上＝最多賠到越多；● 贏　✕ 輸</span></div><div id="vizMfe" class="viz-box"></div></div>
             <div class="two-col">
                 <div class="panel"><div class="chart-title">輸的單：進場後最多賺到幾 R<span class="count" id="mfeAvg"></span></div><div id="mfeBox"></div></div>
                 <div class="panel"><div class="chart-title">贏的單：進場後最多賠到幾 R<span class="count" id="maeAvg"></span></div><div id="maeBox"></div></div>
@@ -900,8 +920,9 @@
             </div>
 
             <div class="st-sec" data-st="coin all">
-            <div class="section-head"><span class="sh-left">分幣種績效</span></div>
-            <div class="panel" id="perSymbolBox"><div class="empty">載入中...</div></div>
+            <div class="section-head"><span class="sh-left">分幣種績效<span class="count">每張小卡＝一個幣的累積 R；點卡片看它的進出場</span></span></div>
+            <div class="viz-coins" id="vizCoins"></div>
+            <div class="panel st-gap" id="perSymbolBox"><div class="empty">載入中...</div></div>
 
             <div class="section-head"><span class="sh-left">幣種進出場<span class="count">選一個幣，看它每一筆在 K 線上的位置；點下面表格的一筆，圖就跳過去</span></span>
                 <select id="coinSel" class="coin-sel" aria-label="選幣種"></select>
@@ -3330,6 +3351,176 @@
             svg.innerHTML = g + boxes + candles + marks + labs;
         }
 
+        // ---- 統計頁視覺化（2027/1）：每日盈虧日曆、輸贏條碼、24 小時時鐘、星期×幾點、進場後走多遠、幣種小卡 ----
+        var VZ_NS = 'http://www.w3.org/2000/svg';
+        var VZ_RGB = {};   // 顏色換算的快取（換主題會重新整理頁面）
+        function vzEl(p, t, a, txt) { var e = document.createElementNS(VZ_NS, t); for (var k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; if (p) p.appendChild(e); return e; }
+        function vzTip(e, txt) { vzEl(e, 'title', {}, txt); return e; }
+        function vzVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#888'; }
+        function vzSvg(box, w, h, fill) { box.innerHTML = ''; var a = { viewBox: '0 0 ' + w + ' ' + h, width: w, height: h, role: 'img' }; if (fill) a.style = 'width:100%;height:auto'; return vzEl(box, 'svg', a); }
+        function vzTw(min) { return new Date(min * 60000 + 8 * 3600000); }        // 台灣時間（用 UTC 欄位讀）
+        function vzMix(c1, c2, u) {       // 兩個顏色混合（u＝0～1）
+            var p = function(c) { if (VZ_RGB[c]) return VZ_RGB[c]; var d = document.createElement('div'); d.style.color = c; document.body.appendChild(d); var m = getComputedStyle(d).color.match(/\d+(\.\d+)?/g).map(Number); d.remove(); return (VZ_RGB[c] = m); };
+            var a = p(c1), b = p(c2);
+            return 'rgb(' + [0, 1, 2].map(function(i) { return Math.round(a[i] + (b[i] - a[i]) * u); }).join(',') + ')';
+        }
+        function renderViz(tr) {
+            var ids = ['vizCal', 'vizBar', 'vizClock', 'vizHeat', 'vizMfe'];
+            if (!tr.length) {
+                ids.forEach(function(id) { var b = document.getElementById(id); if (b) b.innerHTML = '<div class="empty">這段時間沒有已結束的單</div>'; });
+                var vc = document.getElementById('vizCoins'); if (vc) vc.innerHTML = '';
+                return;
+            }
+            var T = tr.map(function(x) { return { m: x[0], long: x[1], win: x[2], r: x[3], mfe: x[4], mae: x[5], c: x[6] }; });
+            var cW = vzVar('--long'), cL = vzVar('--short'), cDim = vzVar('--text-dim'), cTxt = vzVar('--text'), cLine = vzVar('--border'), cMid = vzVar('--cell') , cPanel = vzVar('--panel'), cAcc = vzVar('--accent');
+            var neutral = vzMix(cPanel, cDim, 0.18);
+            vzCalendar(T, cW, cL, neutral, cDim); vzBarcode(T, cW, cL, cDim, cLine, cTxt); vzClock(T, cW, cL, neutral, cDim, cLine);
+            vzHeat(T, cW, cL, neutral, cDim); vzMfe(T, cW, cL, cDim, cLine, cAcc); vzCoins(T, cW, cL, cLine);
+        }
+        function vzRc(v, cW, cL, neutral, scale) { if (v == null) return neutral; var u = Math.min(1, Math.abs(v) / scale); return vzMix(neutral, v >= 0 ? cW : cL, 0.25 + 0.75 * u); }
+        function vzCalendar(T, cW, cL, neutral, cDim) {
+            var box = document.getElementById('vizCal'); if (!box) return;
+            var day = {}, keys = [];
+            T.forEach(function(t) { var k = vzTw(t.m).toISOString().slice(0, 10); if (!day[k]) { day[k] = { r: 0, n: 0, w: 0 }; keys.push(k); } day[k].r += t.r; day[k].n++; day[k].w += t.win; });
+            keys.sort();
+            var start = new Date(keys[0] + 'T00:00:00Z'), end = new Date(keys[keys.length - 1] + 'T00:00:00Z');
+            start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+            var weeks = Math.floor((end - start) / 864e5 / 7) + 1;
+            if (weeks > 53) { start = new Date(end); start.setUTCDate(start.getUTCDate() - 7 * 52 - ((end.getUTCDay() + 6) % 7)); weeks = 53; }
+            var cs = Math.max(14, Math.min(26, Math.floor(900 / weeks) - 4)), gap = 4, L = 30, Tp = 22;
+            var W = L + weeks * (cs + gap) + 10, H = Tp + 7 * (cs + gap) + 30;
+            var svg = vzSvg(box, Math.max(W, 320), H);
+            ['一', '二', '三', '四', '五', '六', '日'].forEach(function(x, i) { vzEl(svg, 'text', { x: L - 8, y: Tp + i * (cs + gap) + cs * 0.68, 'text-anchor': 'end', 'font-size': 11, fill: cDim }, x); });
+            var wk = 0, best = null, worst = null, lastMonth = -1, scale = 0;
+            keys.forEach(function(k) { scale = Math.max(scale, Math.abs(day[k].r)); });
+            scale = Math.max(3, scale * 0.8);
+            for (var d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+                var k = d.toISOString().slice(0, 10), dow = (d.getUTCDay() + 6) % 7;
+                if (dow === 0 && d > start) wk++;
+                var v = day[k], x = L + wk * (cs + gap), y = Tp + dow * (cs + gap);
+                var rc = vzEl(svg, 'rect', { x: x, y: y, width: cs, height: cs, rx: 4, fill: v ? vzRc(v.r, cW, cL, neutral, scale) : neutral, 'fill-opacity': v ? 1 : 0.45 });
+                vzTip(rc, k + (v ? '：' + v.n + ' 筆，' + (v.r > 0 ? '+' : '') + v.r.toFixed(1) + 'R（勝率 ' + Math.round(v.w / v.n * 100) + '%）' : '：沒有單'));
+                if (v && cs >= 20 && Math.abs(v.r) >= scale * 0.45) vzEl(svg, 'text', { x: x + cs / 2, y: y + cs * 0.68, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#fff', 'pointer-events': 'none' }, (v.r > 0 ? '+' : '') + Math.round(v.r));
+                if (d.getUTCMonth() !== lastMonth) { lastMonth = d.getUTCMonth(); vzEl(svg, 'text', { x: x, y: Tp - 8, 'font-size': 11, fill: cDim }, (d.getUTCMonth() + 1) + '月'); }
+                if (v) { if (!best || v.r > best[1]) best = [k, v.r]; if (!worst || v.r < worst[1]) worst = [k, v.r]; }
+            }
+            [[-scale, '虧'], [0.0001, '0'], [scale, '賺']].forEach(function(q, i) {
+                vzEl(svg, 'rect', { x: L + i * 56, y: H - 20, width: 12, height: 12, rx: 3, fill: vzRc(q[0], cW, cL, neutral, scale) });
+                vzEl(svg, 'text', { x: L + i * 56 + 17, y: H - 10, 'font-size': 11, fill: cDim }, q[1]);
+            });
+            var good = keys.filter(function(k) { return day[k].r > 0; }).length;
+            box.insertAdjacentHTML('beforeend', '<div class="viz-ins">' + keys.length + ' 個有單的日子，<b>' + good + ' 天</b>賺錢；最好 ' + best[0].slice(5) + '（' + (best[1] > 0 ? '+' : '') + best[1].toFixed(1) + 'R），最差 ' + worst[0].slice(5) + '（' + worst[1].toFixed(1) + 'R）</div>');
+        }
+        function vzBarcode(T, cW, cL, cDim, cLine, cTxt) {
+            var box = document.getElementById('vizBar'); if (!box) return;
+            var n = T.length, bw = Math.max(2, Math.min(10, 1100 / n)), W = Math.max(320, Math.ceil(n * bw) + 20), H = 124, mid = 62;
+            var svg = vzSvg(box, W, H, n * bw > 500);
+            if (n * bw > 500) svg.style.minWidth = Math.min(W, 720) + 'px';     // 手機上可以左右滑，不會擠成一條線
+            vzEl(svg, 'line', { x1: 0, x2: W, y1: mid, y2: mid, stroke: cLine });
+            var best = [0, 0], worst = [0, 0], cur = 0, sign = -1;
+            T.forEach(function(t, i) {
+                var x = 10 + i * bw, tm = vzTw(t.m);
+                vzTip(vzEl(svg, 'rect', { x: x, y: t.win ? mid - 34 : mid + 2, width: Math.max(1.2, bw - (bw > 3 ? 1 : 0.4)), height: 32, rx: bw > 4 ? 1.5 : 0, fill: t.win ? cW : cL }),
+                      (tm.getUTCMonth() + 1) + '/' + tm.getUTCDate() + ' ' + String(tm.getUTCHours()).padStart(2, '0') + ':' + String(tm.getUTCMinutes()).padStart(2, '0') + ' ' + t.c + (t.long ? ' 做多 ' : ' 做空 ') + (t.win ? '贏' : '輸') + ' ' + (t.r > 0 ? '+' : '') + t.r + 'R');
+                if (t.win === sign) cur++; else { cur = 1; sign = t.win; }
+                if (sign && cur > best[0]) best = [cur, i];
+                if (!sign && cur > worst[0]) worst = [cur, i];
+            });
+            var mark = function(i, len, up, txt) {
+                if (!len) return;
+                var x0 = 10 + (i - len + 1) * bw, x1 = 10 + (i + 1) * bw;
+                vzEl(svg, 'line', { x1: x0, x2: x1, y1: up ? 20 : H - 20, y2: up ? 20 : H - 20, stroke: cTxt, 'stroke-width': 1.5 });
+                vzEl(svg, 'text', { x: Math.min(W - 30, Math.max(30, (x0 + x1) / 2)), y: up ? 13 : H - 4, 'text-anchor': 'middle', 'font-size': 11, fill: cTxt }, txt);
+            };
+            mark(best[1], best[0], true, '連贏 ' + best[0]); mark(worst[1], worst[0], false, '連輸 ' + worst[0]);
+            var last = T.slice(-20), lw = last.filter(function(t) { return t.win; }).length;
+            box.insertAdjacentHTML('beforeend', '<div class="viz-ins">最長連贏 <b>' + best[0] + ' 筆</b>、最長連輸 <b>' + worst[0] + ' 筆</b>；最近 20 筆贏 ' + lw + ' 筆（' + Math.round(lw / last.length * 100) + '%）</div>');
+        }
+        function vzHourStats(T) { var h = []; for (var i = 0; i < 24; i++) h.push({ n: 0, w: 0 }); T.forEach(function(t) { var x = vzTw(t.m).getUTCHours(); h[x].n++; h[x].w += t.win; }); return h; }
+        function vzClock(T, cW, cL, neutral, cDim, cLine) {
+            var box = document.getElementById('vizClock'); if (!box) return;
+            var W = 440, H = 300, cx = W / 2, cy = 150, r0 = 46, r1 = 122, svg = vzSvg(box, W, H, true), h = vzHourStats(T);
+            svg.setAttribute('style', 'width:100%;max-width:460px;height:auto;margin:0 auto');
+            vzEl(svg, 'circle', { cx: cx, cy: cy, r: r1, fill: 'none', stroke: cLine });
+            var pt = function(a, r) { return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+            for (var i = 0; i < 24; i++) {
+                var v = h[i], a0 = i / 24 * 2 * Math.PI - Math.PI / 2 + 0.022, a1 = (i + 1) / 24 * 2 * Math.PI - Math.PI / 2 - 0.022;
+                var wr = v.n ? v.w / v.n : 0, rr = r0 + (r1 - r0) * (v.n ? Math.max(0.04, wr) : 0.04);
+                var p0 = pt(a0, r0), p1 = pt(a0, rr), p2 = pt(a1, rr), p3 = pt(a1, r0);
+                var fill = v.n < 3 ? neutral : vzMix(neutral, wr >= 0.5 ? cW : cL, 0.35 + 0.65 * Math.min(1, Math.abs(wr - 0.5) * 3));
+                vzTip(vzEl(svg, 'path', { d: 'M' + p0 + 'L' + p1 + 'A' + rr + ',' + rr + ' 0 0 1 ' + p2 + 'L' + p3 + 'A' + r0 + ',' + r0 + ' 0 0 0 ' + p0 + 'Z', fill: fill }),
+                      i + ' 點：' + (v.n ? v.n + ' 筆，勝率 ' + Math.round(wr * 100) + '%' : '沒有單'));
+                if (i % 3 === 0) { var tp = pt(i / 24 * 2 * Math.PI - Math.PI / 2 + Math.PI / 24, r1 + 14); vzEl(svg, 'text', { x: tp[0], y: tp[1] + 4, 'text-anchor': 'middle', 'font-size': 11, fill: cDim }, i + '點'); }
+            }
+            vzEl(svg, 'circle', { cx: cx, cy: cy, r: r0 + (r1 - r0) * 0.5, fill: 'none', stroke: cDim, 'stroke-dasharray': '3 4', 'pointer-events': 'none' });
+            vzEl(svg, 'text', { x: cx, y: cy + 4, 'text-anchor': 'middle', 'font-size': 11.5, fill: cDim }, '台灣時間');
+            var rank = h.map(function(v, i) { return [i, v]; }).filter(function(x) { return x[1].n >= 5; }).sort(function(a, b) { return b[1].w / b[1].n - a[1].w / a[1].n; });
+            if (rank.length >= 2) {
+                var f = function(x) { return x[0] + ' 點 ' + Math.round(x[1].w / x[1].n * 100) + '%（' + x[1].n + ' 筆）'; };
+                box.insertAdjacentHTML('beforeend', '<div class="viz-ins">最好：<b>' + f(rank[0]) + '</b>　最差：<b>' + f(rank[rank.length - 1]) + '</b>（5 筆以上才比）</div>');
+            }
+        }
+        function vzHeat(T, cW, cL, neutral, cDim) {
+            var box = document.getElementById('vizHeat'); if (!box) return;
+            var g = {}; T.forEach(function(t) { var d = vzTw(t.m), k = ((d.getUTCDay() + 6) % 7) + '_' + d.getUTCHours(); if (!g[k]) g[k] = { n: 0, w: 0 }; g[k].n++; g[k].w += t.win; });
+            var L = 34, Tp = 6, cw = 20, ch = 30, W = L + 24 * cw + 6, H = Tp + 7 * ch + 22, svg = vzSvg(box, W, H, true);
+            ['一', '二', '三', '四', '五', '六', '日'].forEach(function(x, d) {
+                vzEl(svg, 'text', { x: L - 8, y: Tp + d * ch + ch / 2 + 4, 'text-anchor': 'end', 'font-size': 11, fill: cDim }, '週' + x);
+                for (var hh = 0; hh < 24; hh++) {
+                    var v = g[d + '_' + hh], wr = v ? v.w / v.n : null;
+                    var fill = !v ? neutral : v.n < 3 ? vzMix(neutral, wr >= 0.5 ? cW : cL, 0.2) : vzMix(neutral, wr >= 0.5 ? cW : cL, 0.3 + 0.7 * Math.min(1, Math.abs(wr - 0.5) * 2.2));
+                    vzTip(vzEl(svg, 'rect', { x: L + hh * cw, y: Tp + d * ch, width: cw - 2, height: ch - 2, rx: 3, fill: fill, 'fill-opacity': v ? 1 : 0.45 }),
+                          '週' + x + ' ' + hh + ' 點：' + (v ? v.n + ' 筆，勝率 ' + Math.round(wr * 100) + '%' : '沒有單'));
+                }
+            });
+            [0, 6, 12, 18, 23].forEach(function(hh) { vzEl(svg, 'text', { x: L + hh * cw + cw / 2, y: H - 6, 'text-anchor': 'middle', 'font-size': 10.5, fill: cDim }, hh + '點'); });
+        }
+        function vzMfe(T, cW, cL, cDim, cLine, cAcc) {
+            var box = document.getElementById('vizMfe'); if (!box) return;
+            var P = T.filter(function(t) { return t.mfe != null && t.mae != null; });
+            if (!P.length) { box.innerHTML = '<div class="empty">這段時間的單沒有記錄進場後的走勢</div>'; return; }
+            var xm = Math.max(2, Math.min(5, Math.ceil(Math.max.apply(null, P.map(function(t) { return t.mfe; })) * 2) / 2)), ym = 1.05;
+            var W = 900, H = 300, L = 46, B = 34, svg = vzSvg(box, W, H, true);
+            var X = function(v) { return L + (W - L - 14) * Math.min(v, xm) / xm; }, Y = function(v) { return H - B - (H - B - 14) * Math.min(v, ym) / ym; };
+            vzEl(svg, 'rect', { x: X(0.5), y: Y(1.03), width: X(1) - X(0.5), height: Y(0.9) - Y(1.03), rx: 4, fill: cAcc, 'fill-opacity': 0.14 });
+            for (var v = 0; v <= xm; v += (xm > 3 ? 1 : 0.5)) { vzEl(svg, 'line', { x1: X(v), x2: X(v), y1: 14, y2: H - B, stroke: cLine, 'stroke-dasharray': v === 1 ? '4 4' : '' }); vzEl(svg, 'text', { x: X(v), y: H - B + 16, 'text-anchor': 'middle', 'font-size': 11, fill: cDim }, '+' + v + 'R'); }
+            [0, 0.5, 1].forEach(function(v) { vzEl(svg, 'line', { x1: L, x2: W - 14, y1: Y(v), y2: Y(v), stroke: cLine }); vzEl(svg, 'text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: cDim }, '-' + v + 'R'); });
+            vzEl(svg, 'text', { x: (L + W) / 2, y: H - 4, 'text-anchor': 'middle', 'font-size': 11, fill: cDim }, '進場後最多賺到 →');
+            vzEl(svg, 'text', { x: 6, y: 10, 'font-size': 11, fill: cDim }, '↑ 最多賠到');
+            P.forEach(function(t, i) {
+                var jx = ((i * 37) % 11 - 5) * 0.004 * xm, jy = ((i * 53) % 9 - 4) * 0.004;
+                var cx = X(Math.max(0, t.mfe + jx)), cy = Y(Math.max(0, t.mae + jy)), tip = t.c + (t.long ? ' 做多 ' : ' 做空 ') + (t.win ? '贏' : '輸') + '：最多賺 +' + t.mfe + 'R、最多賠 -' + t.mae + 'R';
+                if (t.win) vzTip(vzEl(svg, 'circle', { cx: cx, cy: cy, r: 4, fill: cW, 'fill-opacity': 0.6 }), tip);
+                else vzTip(vzEl(svg, 'path', { d: 'M' + (cx - 3.5) + ',' + (cy - 3.5) + 'L' + (cx + 3.5) + ',' + (cy + 3.5) + 'M' + (cx + 3.5) + ',' + (cy - 3.5) + 'L' + (cx - 3.5) + ',' + (cy + 3.5), stroke: cL, 'stroke-width': 1.7, 'stroke-opacity': 0.7 }), tip);
+            });
+            var Ls = P.filter(function(t) { return !t.win; }), half = Ls.filter(function(t) { return t.mfe >= 0.5; }).length;
+            var Ws = P.filter(function(t) { return t.win; }), deep = Ws.filter(function(t) { return t.mae >= 0.7; }).length;
+            box.insertAdjacentHTML('beforeend', '<div class="viz-ins">輸的 ' + Ls.length + ' 筆裡，<b>' + half + ' 筆（' + (Ls.length ? Math.round(half / Ls.length * 100) : 0) + '%）</b>曾經賺到 +0.5R 以上又被打回止損（框起來那塊）；贏的 ' + Ws.length + ' 筆裡，' + deep + ' 筆先賠到 -0.7R 以上才贏</div>');
+        }
+        function vzCoins(T, cW, cL, cLine) {
+            var box = document.getElementById('vizCoins'); if (!box) return;
+            var by = {}; T.forEach(function(t) { (by[t.c] = by[t.c] || []).push(t); });
+            var list = Object.keys(by).map(function(c) { var a = by[c], e = 0, cv = a.map(function(t) { return e += t.r; }); return { c: c, a: a, cv: cv, r: e }; })
+                .sort(function(a, b) { return b.r - a.r; });
+            box.innerHTML = list.map(function(o) {
+                var Wd = 200, Hd = 44, mn = Math.min(0, Math.min.apply(null, o.cv)), mx = Math.max(0, Math.max.apply(null, o.cv)), span = (mx - mn) || 1, d = '';
+                o.cv.forEach(function(v, i) { d += (i ? 'L' : 'M') + (o.cv.length > 1 ? Wd * i / (o.cv.length - 1) : Wd / 2).toFixed(1) + ',' + (Hd - 3 - (v - mn) / span * (Hd - 6)).toFixed(1); });
+                var zy = (Hd - 3 - (0 - mn) / span * (Hd - 6)).toFixed(1), col = o.r >= 0 ? cW : cL, wr = Math.round(o.a.filter(function(t) { return t.win; }).length / o.a.length * 100);
+                return '<div class="viz-coin" data-vcoin="' + escapeHtml(o.c) + '" title="點一下看 ' + escapeHtml(o.c) + ' 的進出場"><div class="h">' + coinLogo(o.c, 'sm') + escapeHtml(o.c) +
+                       '<span class="r mono" style="color:' + col + '">' + (o.r > 0 ? '+' : '') + (Math.round(o.r * 10) / 10) + 'R</span></div>' +
+                       '<svg viewBox="0 0 ' + Wd + ' ' + Hd + '" preserveAspectRatio="none"><line x1="0" x2="' + Wd + '" y1="' + zy + '" y2="' + zy + '" stroke="' + cLine + '" stroke-dasharray="3 3"/><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>' +
+                       '<div class="s">' + o.a.length + ' 筆・勝率 ' + wr + '%</div></div>';
+            }).join('');
+            box.querySelectorAll('[data-vcoin]').forEach(function(el) {
+                el.addEventListener('click', function() {
+                    var sel = document.getElementById('coinSel'), c = this.getAttribute('data-vcoin');
+                    if (!sel) return;
+                    var opt = [].slice.call(sel.options).filter(function(o) { return o.value === c || o.value.split('/')[0] === c; })[0];
+                    if (opt) { sel.value = opt.value; sel.dispatchEvent(new Event('change')); }
+                    var cb = document.getElementById('coinBox'); if (cb) cb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+            });
+        }
         function renderStats(data) {
             var overall = data.xuan_overall_stats;
             var perSymbol = data.xuan_per_symbol_stats;
@@ -3352,6 +3543,7 @@
             renderExtra(overall.extra);
             renderSummary(overall);
             fillCoinSelect(perSymbol);
+            try { renderViz(overall.trades || []); } catch (e) { console.log('viz', e); }
         }
 
         function renderScanList(data) {
