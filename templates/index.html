@@ -260,15 +260,55 @@
         .an-msg.err { color: var(--short); }
         .an-fhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: var(--cell); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: var(--text); cursor: pointer; font-size: 13px; }
         .an-fhead span { color: var(--accent); } .an-fhead i { margin-left: auto; font-style: normal; color: var(--text-dim); font-size: 12px; }
-        #anFilters { padding: 4px 2px 0; }
+        #anFilters { padding: 0; }
+        .an-tokens, .an-presets { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 13px; }
+        .an-tokens { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 10px 14px; }
+        .an-tokens .k, .an-presets .k { color: var(--text-dim); margin-right: 2px; }
+        .an-tok { display: inline-flex; align-items: center; gap: 7px; border: none; background: var(--pill-on); color: var(--pill-on-text); border-radius: 999px; padding: 5px 7px 5px 12px; font-size: 12.5px; cursor: pointer; }
+        .an-tok i { font-style: normal; font-size: 10px; width: 17px; height: 17px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.2); }
+        .an-tok.x { background: var(--short-soft); color: var(--short); } .an-tok.x i { background: var(--short-soft); }
+        .an-tok.scope { background: var(--pill); color: var(--text); padding-right: 12px; cursor: default; }
+        .an-none { color: var(--text-dim); font-size: 12.5px; }
+        .an-clear { margin-left: auto; background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 12.5px; text-decoration: underline; }
+        .an-pre { display: inline-flex; align-items: center; background: var(--pill); border-radius: 999px; }
+        .an-pre button { background: none; border: none; color: var(--text); padding: 5px 4px 5px 12px; font-size: 12.5px; cursor: pointer; }
+        .an-pre i { font-style: normal; font-size: 10px; color: var(--text-dim); padding: 0 10px 0 4px; cursor: pointer; }
+        .an-pre-add button { background: none; border: 1px dashed var(--border); border-radius: 999px; color: var(--text-dim); padding: 5px 12px; font-size: 12.5px; cursor: pointer; }
+        .an-pre-add input { height: 30px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 0 12px; font-size: 12.5px; }
+        .an-pre-add input + button { margin-left: 6px; border-style: solid; background: var(--pill-on); color: var(--pill-on-text); }
+        .an-layout { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr); gap: 18px; align-items: start; }
+        .an-left { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow: auto; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); }
+        .an-right { min-width: 0; }
+        .an-right .an-actions { margin-top: 0; }
+        .an-lhint { font-size: 11.5px; color: var(--text-dim); padding: 10px 14px; border-bottom: 1px solid var(--border); line-height: 1.5; }
+        .an-group { border-bottom: 1px solid var(--border); } .an-group:last-child { border-bottom: none; }
+        .an-gh { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; color: var(--text); padding: 12px 14px; cursor: pointer; font-size: 14px; text-align: left; }
+        .an-gh i { margin-left: auto; font-style: normal; color: var(--text-dim); }
+        .an-cnt { font-size: 11px; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 1px 8px; font-weight: 700; }
+        .an-gb { display: none; padding: 0 14px 12px; } .an-group.open .an-gb { display: block; }
+        @media (max-width: 1000px) { .an-layout { grid-template-columns: 1fr; } .an-left { position: static; max-height: none; } }
         .an-sec { font-size: 12px; font-weight: 700; color: var(--accent); margin: 12px 0 6px; }
-        .an-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px; }
-        .an-row > .lab { width: 92px; color: var(--text-dim); flex-shrink: 0; }
-        .an-chip { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-dim); font-size: 12.5px; cursor: pointer; }
+        .an-row { margin-bottom: 10px; font-size: 12.5px; }
+        .an-row > .lab { display: block; color: var(--text-dim); font-size: 12px; margin-bottom: 5px; }
+        .an-opts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .an-chip span { display: block; }
+        .an-chip small.fc { display: block; font-size: 10.5px; color: var(--text-dim); font-weight: 400; margin-top: 1px; }
+        .an-chip small.fc.good { color: var(--long); } .an-chip small.fc.bad { color: var(--short); }
+        .an-chip.on small.fc { color: inherit; opacity: .8; }
+        .an-chip .coin-ico { margin-right: 5px; }
+        .an-coins { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .an-coins .an-chip { display: inline-flex; align-items: center; } .an-coins .an-chip > span, .an-coins .an-chip > small { display: inline; } .an-coins .an-chip small.fc { margin: 0 0 0 6px; }
+        .an-search { width: 100%; height: 34px; border-radius: 10px; border: 1px solid var(--border); background: var(--cell); color: var(--text); padding: 0 12px; font-size: 13px; }
+        .an-mini { height: 28px; border-radius: 999px; border: 1px dashed var(--border); background: none; color: var(--text-dim); padding: 0 12px; font-size: 12px; cursor: pointer; }
+        .an-hours { width: 100%; position: relative; }
+        .an-hr-lab { font-weight: 700; margin-bottom: 4px; }
+        .an-hours input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; display: block; }
+        .an-hr-tick { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-dim); margin: 2px 0 6px; }
+        .an-chip { min-height: 30px; padding: 5px 10px; line-height: 1.25; text-align: left; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text-dim); font-size: 12.5px; cursor: pointer; }
         .an-chip.ex { color: var(--short); border-color: var(--short); background: var(--short-soft); text-decoration: line-through; }
         #anResult td.an-w { color: var(--gold); font-size: 12px; }
         .an-hint { color: var(--text-dim); font-size: 11.5px; }
-        .an-chip.on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+        .an-chip.on { color: var(--pill-on-text); border-color: var(--pill-on); background: var(--pill-on); font-weight: 700; }
         .an-num { width: 64px; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 0 8px; }
         .an-row input[type=date] { height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); padding: 0 6px; }
         .an-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; font-size: 13px; color: var(--text-dim); }
@@ -377,6 +417,11 @@
         .score-badge { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; background: var(--cell); border-radius: 6px; padding: 2px 6px; color: var(--text-dim); }
         .score-badge.hi { color: var(--long); background: var(--long-soft); }
         .score-badge.mid { color: var(--gold); background: var(--gold-soft); }
+        .cc-ds { display: flex; flex-wrap: wrap; gap: 5px; margin: -2px 0 10px; }
+        .cc-di { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--cell); color: var(--text-dim); cursor: help; white-space: nowrap; }
+        .cc-di b { font-weight: 700; }
+        .cc-di.full { background: var(--long-soft); color: var(--long); } .cc-di.part { background: var(--gold-soft); color: var(--gold); }
+        .closed-card .coin-ico { margin-right: 0; }
         .cc-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
         .cc-r { font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 600; }
         .cc-r.pos { color: var(--long); }
@@ -752,7 +797,7 @@
                 <button type="button" data-stab="an">績效分析</button>
                 <button type="button" data-stab="time">時間</button>
                 <button type="button" data-stab="quality">訊號品質</button>
-                <button type="button" data-stab="data">數據面</button>
+                <button type="button" data-stab="data" hidden>數據面</button>
                 <button type="button" data-stab="coin">幣種</button>
                 <button type="button" data-stab="all">全部</button>
             </div>
@@ -791,14 +836,22 @@
                         <div id="anChat"></div>
                     </div>
                     {% endif %}
-                    <button type="button" class="an-fhead" id="anFHead"><b>篩選條件</b><span id="anFSum">全部</span><i id="anFArrow">▸ 點這裡挑條件</i></button>
-                    <div id="anFilters" style="display:none"></div>
-                    <div class="an-actions">
-                        <label>分組看 <select id="anGroup"></select></label>
-                        <button type="button" class="an-btn ghost" id="anReset">清除條件</button>
-                        <span id="anMeta"></span>
+                    <div class="an-tokens" id="anTokens"></div>
+                    <div class="an-presets" id="anPresets"></div>
+                    <div class="an-layout">
+                        <div class="an-left">
+                            <div class="an-lhint">點一下＝只看，再點＝排除（紅色），再點＝取消。選項下的小字＝加上它之後剩幾筆、勝率多少。</div>
+                            <div id="anFilters"></div>
+                        </div>
+                        <div class="an-right">
+                            <div class="an-actions">
+                                <label>分組看 <select id="anGroup"></select></label>
+                                <span id="anMeta"></span>
+                            </div>
+                            <div id="anResult"><div class="empty">載入中…</div></div>
+                        </div>
                     </div>
-                    <div id="anResult"><div class="empty">載入中…</div></div>
+                    <span id="anFSum" hidden></span>
                 </div>
             </div>
             </div>
@@ -833,7 +886,7 @@
             <div class="panel st-gap"><div class="chart-title">警示 ⚠<span class="count">訊號有跳這個警示 vs 沒跳，哪個比較好</span></div><div id="biasDoneBox"></div></div>
             </div>
 
-            <div class="st-sec" data-st="data all">
+            <div class="st-sec" data-st="data" hidden>
             <div class="section-head"><span class="sh-left">數據面<span class="count">訊號當下的數據有沒有支持這筆（計分制：強＝總分 ±3 以上）</span></span></div>
             <div class="panel" id="dataRelBox"><div class="empty">載入中...</div></div>
             <div class="two-col st-gap">
@@ -1496,6 +1549,7 @@
         }
         function dsBriefHtml(s) {
             if (s.mix && s.mix.v2) return dsV2Html(s);
+            return '';   // 舊版 15 分鐘數據已經拿掉（12/31），只顯示新版 SOP
             var b = s.data_brief;
             if (!b || (b.na && /美股/.test((b.s || [])[0] || ''))) return '';   // 美股／指數本來就沒有合約數據，不顯示
             var rel = dsRel(b.b, s.direction, b.na);
@@ -1507,11 +1561,24 @@
             return '<div class="ds-box ' + rel + '"><div class="ds-h">' + escapeHtml(dsHead(rel, b)) + (b.sc ? '　<small>現貨確認</small>' : '') + '</div>' + lines +
                    (b.na ? '' : '<br><button type="button" class="ds-more" data-ds="' + s.id + '">看完整分析 ›</button>') + '</div>';
         }
+        // 已結單：訊號當下的新版數據，每項一個小標籤（滑過去／點一下看原因）
+        function dsMiniHtml(s) {
+            var m = s.mix;
+            if (!m || !m.v2) return '';
+            var short = { 'CVD': 'CVD', '超級趨勢': '超趨', '聚合OI': 'OI', '訂單簿': '訂單簿', '資金費率': '費率' };
+            return '<div class="cc-ds">' + m.data.map(function(d) {
+                var cls = d.n === '抓不到' ? 'zero' : d.p >= d.m ? 'full' : d.p > 0 ? 'part' : 'zero';
+                var word = d.l === '資金費率' ? ((d.n || '').match(/（(.*?)）/) || ['', d.n || ''])[1] :
+                           (d.n || '').replace(/（.*$/, '').replace(/[，,].*$/, '').replace(/\s*[+-]?\d.*%$/, '');
+                return '<span class="cc-di ' + cls + '" title="' + escapeHtml(d.l + ' ' + d.p + '/' + d.m + '：' + (d.n || '')) + '"><b>' + escapeHtml(short[d.l] || d.l) + '</b> ' + escapeHtml(word) + '</span>';
+            }).join('') + '</div>';
+        }
         function dsChipHtml(s) {
             if (s.mix && s.mix.v2) {
                 var dp = s.mix.data_part, r2 = dp >= 14 ? 'sup' : dp <= 7 ? 'opp' : 'none';
                 return '<button type="button" class="ds-chip ' + r2 + '" title="新版數據 SOP">數據 ' + dp + '/20</button>';
             }
+            return '';   // 舊版數據不再顯示
             var b = s.data_brief;
             if (!b || (b.na && /美股/.test((b.s || [])[0] || ''))) return '';   // 美股／指數本來就沒有合約數據，不顯示
             var rel = dsRel(b.b, s.direction, b.na);
@@ -1670,13 +1737,13 @@
             return '<div class="closed-card ' + (win ? 'win' : 'loss') + '">' +
                         '<div class="cc-top">' +
                             '<div class="cc-left">' +
-                                '<span class="cc-symbol" data-symbol="' + escapeHtml(s.symbol) + '">' + escapeHtml(s.base_symbol) + '</span>' +
+                                coinLogo(s.base_symbol, 'sm') + '<span class="cc-symbol" data-symbol="' + escapeHtml(s.symbol) + '">' + escapeHtml(s.base_symbol) + '</span>' +
                                 tfHtml + tvBadgeHtml(s) +
                                 '<span class="cc-dir ' + dirClass + '">' + dirLabel + '</span>' +
                                 scoreBadgeHtml(s) +
                                 lightsHtml(s) + dsChipHtml(s) +
                             '</div>' +
-                        '</div>' +
+                        '</div>' + dsMiniHtml(s) +
                         '<div class="cc-bottom">' +
                             '<div class="cc-r mono ' + rClass + '">' + rSign + r.toFixed(1) + 'R</div>' +
                             '<div class="cc-time">' + s.ago_str + '</div>' +
@@ -2170,7 +2237,7 @@
             if (!zone.length) { zb.innerHTML = '<div class="empty">目前沒有幣在主力建倉區，可以把 OI 門檻拉低一點，或價格上限拉寬一點</div>'; return; }
             zb.innerHTML = '<div class="st-scroll"><table class="st-table"><thead><tr><th>幣種</th><th>OI 變化</th><th>價格變化</th><th>象限</th><th></th></tr></thead><tbody>' +
                 zone.map(function(p) {
-                    return '<tr class="coin-row" data-fb="' + escapeHtml(p.base) + '"><td class="lab">' + escapeHtml(p.base) + '</td><td class="mono pos-text">' + fpct(p.oi) + '</td><td class="mono">' + fpct(p.px) + '</td><td class="nw">' + QUAD_NAME[flowQuad(p.oi, p.px)] + '</td><td class="nw" style="color:var(--accent)">查幣 ›</td></tr>';
+                    return '<tr class="coin-row" data-fb="' + escapeHtml(p.base) + '"><td class="lab">' + coinLogo(p.base, 'sm') + escapeHtml(p.base) + '</td><td class="mono pos-text">' + fpct(p.oi) + '</td><td class="mono">' + fpct(p.px) + '</td><td class="nw">' + QUAD_NAME[flowQuad(p.oi, p.px)] + '</td><td class="nw" style="color:var(--accent)">查幣 ›</td></tr>';
                 }).join('') + '</tbody></table></div>';
             var rows = zb.querySelectorAll('[data-fb]');
             for (var m = 0; m < rows.length; m++) rows[m].addEventListener('click', function() { flowGoLookup(this.getAttribute('data-fb')); });
@@ -2189,7 +2256,7 @@
                 if (!list.length) return '<div class="empty">沒有' + head + '的幣</div>';
                 return '<div class="st-scroll"><table class="st-table"><thead><tr><th>#</th><th>' + head + '</th><th>價格</th><th>OI</th></tr></thead><tbody>' +
                     list.map(function(p, i) {
-                        return '<tr class="coin-row" data-fb="' + escapeHtml(p.base) + '"><td style="color:var(--text-dim)">' + (i + 1) + '</td><td class="lab">' + escapeHtml(p.base) + '</td>' +
+                        return '<tr class="coin-row" data-fb="' + escapeHtml(p.base) + '"><td style="color:var(--text-dim)">' + (i + 1) + '</td><td class="lab">' + coinLogo(p.base, 'sm') + escapeHtml(p.base) + '</td>' +
                                '<td class="mono ' + (p.px >= 0 ? 'pos-text' : 'neg-text') + '">' + fpct(p.px) + '</td>' +
                                '<td class="mono ' + (p.oi == null ? '' : p.oi >= 0 ? 'pos-text' : 'neg-text') + '">' + (p.oi == null ? '—' : fpct(p.oi)) + '</td></tr>';
                     }).join('') + '</tbody></table></div>';
@@ -2240,7 +2307,7 @@
                         res = (cur && r.price ? flPct((cur - r.price) / r.price * 100) : '<span style="color:var(--text-dim)">—</span>') +
                               '<div class="fl-wait">' + (left > 0 ? '目前・還剩 ' + left + ' 小時' : '結算中…') + '</div>';
                     }
-                    return '<tr><td class="nw">' + tradeTime(r.ts) + '</td><td class="lab nw"><a href="javascript:void(0)" data-fb="' + escapeHtml(r.base) + '" style="color:var(--accent)">' + escapeHtml(r.base) + '</a></td><td>' + flPill(r.ev) + '</td>' +
+                    return '<tr><td class="nw">' + tradeTime(r.ts) + '</td><td class="lab nw">' + coinLogo(r.base, 'sm') + '<a href="javascript:void(0)" data-fb="' + escapeHtml(r.base) + '" style="color:var(--accent)">' + escapeHtml(r.base) + '</a></td><td>' + flPill(r.ev) + '</td>' +
                            '<td class="mono">' + formatPrice(r.price) + '</td><td>' + res + '</td><td>' + flPct(r.done ? r.max_pct : null) + '</td><td>' + flPct(r.done ? r.min_pct : null) + '</td><td>' + flPct(r.done ? r.mkt_pct : null) + '</td>' +
                            '<td><button type="button" class="fl-btn" data-evi="' + i + '">看盤面</button></td></tr>';
                 }).join('') + '</tbody></table></div>';
@@ -2422,16 +2489,6 @@
                 pts.push(stPt('🧪', '<b>分數含數據</b>：70 分以上勝率 <span class="n">' + stPct(cmpHi.mix.win_rate) + '</span>（' + cmpHi.mix.n + ' 筆），原本 <span class="n">' + stPct(cmpHi.orig.win_rate) + '</span>（' + cmpHi.orig.n + ' 筆）' +
                              (Math.abs(dm) >= ST_MIN_DIFF ? (dm > 0 ? ' → <b>含數據比較能挑出好單</b>' : ' → <b>原本的比較準</b>') : ' → 差不多'), 'quality', Math.abs(dm) < ST_MIN_DIFF));
             } else pts.push(stPt('🧪', '分數含數據（測試）：70 分以上的單還不夠 20 筆，還在累積', 'quality', true));
-            // 數據面
-            var nd = e.n_data || 0;
-            if (nd < 100) pts.push(stPt('📊', '數據面才 <span class="n">' + nd + '</span> 筆，每格太少，還在累積，先不要當真', 'data', true));
-            else {
-                var sum = function(pre) { var g = { n: 0, w: 0, r: 0 }; (e.data_rel || []).forEach(function(x) { if (x.label.indexOf(pre) === 0) { g.n += x.n; g.w += x.n * (x.win_rate || 0) / 100; g.r += x.r; } }); g.win_rate = g.n ? g.w / g.n * 100 : null; return g; };
-                var sp = sum('數據支持'), op = sum('數據反方向');
-                if (sp.n >= ST_MIN_N && op.n >= ST_MIN_N && Math.abs(sp.win_rate - op.win_rate) >= ST_MIN_DIFF)
-                    pts.push(stPt('📊', (sp.win_rate > op.win_rate ? '<b>數據支持的單比較好</b>' : '<b>數據反方向的單反而比較好</b>') + '：支持 ' + stPct(sp.win_rate) + '（' + sp.n + ' 筆）vs 反方向 ' + stPct(op.win_rate) + '（' + op.n + ' 筆）', 'data'));
-                else pts.push(stPt('📊', '數據支持和反方向的勝率還差不多（' + nd + ' 筆有數據）', 'data', true));
-            }
             box.innerHTML = '<h3>重點摘要</h3><div class="sub">依目前選的範圍（' + scope + '）自動整理：只挑 30 筆以上、勝率差 5% 以上的；整體勝率 ' + stPct(base) + '</div>' + pts.join('');
             box.querySelectorAll('[data-goto]').forEach(function(el) {
                 el.addEventListener('click', function() { stSetTab(this.getAttribute('data-goto')); document.getElementById('stTabs').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
@@ -2465,33 +2522,18 @@
             { k: 'bias_6h', l: '6H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
             { k: 'bias_4h', l: '4H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
             { k: 'bias_1h', l: '1H 偏見', o: [['with', '順勢'], ['against', '逆勢'], ['none', '無偏見']] },
-            { sec: '數據面（新版 SOP，12/31 起）' },
+            { sec: '數據（新版 SOP，12/31 起）' },
             { k: 'cvd2', l: 'CVD 組合', o: [['trend', '順勢馬刺'], ['spur', '馬刺'], ['against', '逆勢'], ['other', '其他']] },
             { k: 'st', l: '超級趨勢', o: [['with', '順勢'], ['against', '逆勢']] },
             { k: 'oi1m', l: '聚合 OI', o: [['up', '增加'], ['flat', '持平'], ['down', '減少']] },
             { k: 'depth', l: '訂單簿', o: [['with', '同方向'], ['even', '差不多'], ['against', '反方向']] },
-            { k: 'fund2', l: '資金費率', o: [['other', '對面擁擠'], ['normal', '正常'], ['same', '同邊擁擠']] },
-            { sec: '數據面（舊版 15 分鐘）' },
-            { k: 'data_rel', l: '數據跟訊號', o: [['support', '支持'], ['oppose', '反方向'], ['none', '無偏見'], ['na', '抓不到']] },
-            { k: 'data_strength', l: '數據強弱', o: [['strong', '強'], ['weak', '弱']] },
-            { k: 'oi', l: 'OI', o: [['rising', '上升'], ['flat', '持平'], ['falling', '下降']] },
-            { k: 'cvd', l: 'CVD 背離', o: [['sell_absorb', '賣單被吸收'], ['buy_absorb', '買單被吸收'], ['sell_exhaust', '賣方疲乏'], ['buy_exhaust', '買方疲乏'], ['none', '沒有']] },
-            { k: 'cvd_trend', l: 'CVD 趨勢', o: [['up_ok', '同步上漲'], ['down_ok', '同步下跌'], ['up_weak', '價漲 CVD 沒跟'], ['down_weak', '價跌 CVD 沒跟'], ['flat_sell_absorb', '橫盤賣單被吸收'], ['flat_buy_absorb', '橫盤買單被吸收'], ['none', '沒方向']] },
-            { k: 'ls', l: '多空比', o: [['with', '對訊號有利'], ['against', '不利'], ['neutral', '中性']] },
-            { k: 'funding', l: '資金費率', o: [['pos', '正'], ['neg', '負']] },
-            { k: 'fund_neg', l: '費率連續負', o: [['yes', '是'], ['no', '否']] },
-            { k: 'ls_pos', l: '多空比位置', o: [['same', '散戶擠同邊'], ['other', '散戶擠對面'], ['mid', '中間']] },
-            { k: 'liq_dom', l: '1H 爆倉', o: [['same', '同方向爆多'], ['other', '反方向爆多'], ['even', '差不多']] },
-            { k: 'who', l: '誰在加倉', o: [['up_short_add', '空頭加碼'], ['up_long_chase', '多頭在追'], ['up_normal', '價漲OI增'], ['down_dip_buyers', '散戶抄底'], ['down_other', '價跌OI增'], ['none', '沒加倉']] },
-            { k: 'quad4h', l: '4H 象限', o: [['Q1', 'Q1'], ['Q2', 'Q2'], ['Q3', 'Q3'], ['Q4', 'Q4']] },
-            { k: 'zone4h', l: '主力建倉區', b: [[true, '在'], [false, '不在']] }
+            { k: 'fund2', l: '資金費率', o: [['other', '對面擁擠'], ['normal', '正常'], ['same', '同邊擁擠']] }
         ];
         var AN_WARN_S = { done: '偏見完成', daily: '日線逆勢', h4last: '4H末段', other: '其他' };
         var AN_WARN = { done: '偏見已完成', daily: '日線偏見逆勢', h4last: '4H 最後 1 小時', other: '其他' };
         var AN_GROUPS = [['', '不分組'], ['dir', '做多／做空'], ['tf', '週期'], ['strategy', '策略'], ['symbol', '幣種'], ['sess', '時段'], ['weekday', '星期'], ['hour', '幾點'],
             ['score_bucket', '分數區間'], ['score_mix_bucket', '分數含數據區間'], ['lights', '紅綠燈燈數'], ['retest', '回採／突破當根'], ['has_warn', '有沒有警示'], ['warn_n', '警示數量'], ['warn_combo', '警示種類'], ['bias_d', '日線偏見'], ['bias_6h', '6H 偏見'], ['bias_4h', '4H 偏見'], ['bias_1h', '1H 偏見'],
-            ['data_rel', '數據跟訊號'], ['data_strength', '數據強弱'], ['oi', 'OI'], ['cvd', 'CVD 背離'], ['cvd_trend', 'CVD 趨勢'], ['ls', '多空比'], ['funding', '資金費率'], ['quad4h', '4H 象限'], ['zone4h', '主力建倉區'], ['fund_neg', '費率連續負'], ['ls_pos', '多空比位置'], ['liq_dom', '1H 爆倉'], ['who', '誰在加倉'],
-            ['cvd2', '新：CVD 組合'], ['st', '新：超級趨勢'], ['oi1m', '新：聚合 OI'], ['depth', '新：訂單簿'], ['fund2', '新：資金費率']];
+            ['cvd2', 'CVD 組合'], ['st', '超級趨勢'], ['oi1m', '聚合 OI'], ['depth', '訂單簿'], ['fund2', '資金費率']];
         function anInit() {
             if (anState.inited || !document.getElementById('anCard')) return;
             anState.inited = true;
@@ -2499,12 +2541,7 @@
             document.getElementById('anToggle').addEventListener('click', function() { anSetOpen(document.getElementById('anBody').style.display === 'none'); });
             document.getElementById('anGroup').innerHTML = AN_GROUPS.map(function(g) { return '<option value="' + g[0] + '">' + g[1] + '</option>'; }).join('');
             document.getElementById('anGroup').addEventListener('change', function() { anState.group = this.value; anQuery(); });
-            document.getElementById('anReset').addEventListener('click', function() { anState.f = {}; anRenderFilters(); anQuery(); });
-            document.getElementById('anFHead').addEventListener('click', function() {
-                var box = document.getElementById('anFilters'), open = box.style.display === 'none';
-                box.style.display = open ? '' : 'none';
-                document.getElementById('anFArrow').textContent = open ? '▾ 收起來' : '▸ 點這裡挑條件';
-            });
+            anRenderPresets();
             if (document.getElementById('anAsk')) {   // AI 問答只有登入的人有；別人只看得到篩選器
                 document.getElementById('anAsk').addEventListener('click', anAsk);
                 document.getElementById('anQ').addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing) anAsk(); });
@@ -2554,11 +2591,46 @@
             el.textContent = '今天問了 ' + ai.used_today + '／' + ai.limit + ' 題　·　AI 用了哪些條件，會自動勾在下面';
         }
         function anVal(v) { return typeof v === 'string' ? '"' + v + '"' : String(v); }
+        // ---- 篩選器（2026/12 改版）：分組可收合、清單三段（只看／排除／取消）、每個選項顯示筆數＋勝率、幣種搜尋、幾點拖拉 ----
+        var AN_SEC_OPEN = { '基本': 1, '時間（台灣時間）': 1 };
+        try { var aso = JSON.parse(localStorage.getItem('xuanAnSec') || 'null'); if (aso) AN_SEC_OPEN = aso; } catch (e) {}
+        var AN_COIN_ALL = false;
+        function anSecSave() { try { localStorage.setItem('xuanAnSec', JSON.stringify(AN_SEC_OPEN)); } catch (e) {} }
+        function anOptLabel(d, v) {
+            if (d.o === 'symbols') return String(v);
+            if (d.o === 'hours') return v + ' 點';
+            var o = (d.o || []).filter(function(x) { return x[0] === v; })[0];
+            return o ? o[1] : String(v);
+        }
+        function anSecCount(i) {   // 這一組有幾個條件在用
+            var n = 0, f = anState.f;
+            for (var j = i + 1; j < AN_DEFS.length && !AN_DEFS[j].sec; j++) {
+                var d = AN_DEFS[j];
+                if (d.range) { if (f[d.k + '_min'] != null || f[d.k + '_max'] != null) n++; }
+                else if (d.date) { if (f.date_from || f.date_to) n++; }
+                else if (d.tri) { n += (f.warn_inc || []).length + (f.warn_exc || []).length; }
+                else if (d.b) { if (f[d.k] != null) n++; }
+                else n += (f[d.k] || []).length + (f[d.k + '_exc'] || []).length;
+            }
+            return n;
+        }
+        function anChip(k, v, label, extra) {
+            var f = anState.f, on = (f[k] || []).indexOf(v) >= 0, ex = (f[k + '_exc'] || []).indexOf(v) >= 0;
+            return '<button type="button" class="an-chip' + (on ? ' on' : ex ? ' ex' : '') + '" data-anl="' + k + '" data-v=\'' + JSON.stringify(v) + '\'>' +
+                   (extra || '') + '<span>' + escapeHtml(label) + '</span><small class="fc" data-fk="' + k + '" data-fv="' + escapeHtml(String(v)) + '"></small></button>';
+        }
         function anRenderFilters() {
-            var m = anState.meta || {}, f = anState.f, h = '';
-            AN_DEFS.forEach(function(d) {
-                if (d.sec) { h += '<div class="an-sec">' + d.sec + '</div>'; return; }
-                h += '<div class="an-row"><span class="lab">' + d.l + '</span>';
+            var m = anState.meta || {}, f = anState.f, h = '', secIdx = -1, secName = '';
+            AN_DEFS.forEach(function(d, i) {
+                if (d.sec) {
+                    if (secIdx >= 0) h += '</div></div>';
+                    secIdx = i; secName = d.sec;
+                    var cnt = anSecCount(i), open = !!AN_SEC_OPEN[d.sec];
+                    h += '<div class="an-group' + (open ? ' open' : '') + '"><button type="button" class="an-gh" data-ansec="' + escapeHtml(d.sec) + '"><b>' + escapeHtml(d.sec) + '</b>' +
+                         (cnt ? '<span class="an-cnt">' + cnt + '</span>' : '') + '<i>' + (open ? '▾' : '▸') + '</i></button><div class="an-gb">';
+                    return;
+                }
+                h += '<div class="an-row"><span class="lab">' + d.l + '</span><div class="an-opts">';
                 if (d.range) {
                     h += '<input class="an-num" type="number" data-ank="' + d.k + '_min" min="' + d.range[0] + '" max="' + d.range[1] + '" value="' + (f[d.k + '_min'] != null ? f[d.k + '_min'] : '') + '" placeholder="最低">' +
                          '<span>～</span><input class="an-num" type="number" data-ank="' + d.k + '_max" min="' + d.range[0] + '" max="' + d.range[1] + '" value="' + (f[d.k + '_max'] != null ? f[d.k + '_max'] : '') + '" placeholder="最高">';
@@ -2566,41 +2638,64 @@
                     h += '<input type="date" data-ank="date_from" value="' + (f.date_from || '') + '"><span>～</span><input type="date" data-ank="date_to" value="' + (f.date_to || '') + '">';
                 } else if (d.tri) {
                     var inc = f.warn_inc || [], exc = f.warn_exc || [];
-                    d.tri.forEach(function(o) { h += '<button type="button" class="an-chip' + (inc.indexOf(o[0]) >= 0 ? ' on' : exc.indexOf(o[0]) >= 0 ? ' ex' : '') + '" data-ant3="' + o[0] + '">' + o[1] + '</button>'; });
-                    h += '<span class="an-hint">點一下＝只看有／兩下＝排除／三下＝不管</span>';
+                    d.tri.forEach(function(o) { h += '<button type="button" class="an-chip' + (inc.indexOf(o[0]) >= 0 ? ' on' : exc.indexOf(o[0]) >= 0 ? ' ex' : '') + '" data-ant3="' + o[0] + '"><span>' + o[1] + '</span></button>'; });
                 } else if (d.b) {
-                    d.b.forEach(function(o) { h += '<button type="button" class="an-chip' + (f[d.k] === o[0] ? ' on' : '') + '" data-anb="' + d.k + '" data-v="' + o[0] + '">' + o[1] + '</button>'; });
+                    d.b.forEach(function(o) { h += '<button type="button" class="an-chip' + (f[d.k] === o[0] ? ' on' : '') + '" data-anb="' + d.k + '" data-v="' + o[0] + '"><span>' + o[1] + '</span></button>'; });
+                } else if (d.o === 'hours') {   // 幾點：拖拉選範圍（晚上跨到早上也可以，例如 22～2）
+                    var hs = f.hour || [], lo = hs.length ? hs[0] : 0, hi = hs.length ? hs[hs.length - 1] : 23;
+                    if (hs.length && hs.length < 24) { for (var q = 1; q < hs.length; q++) if (hs[q] !== (hs[q - 1] + 1) % 24) { lo = hs[0]; hi = hs[hs.length - 1]; } }
+                    h += '<div class="an-hours"><div class="an-hr-lab" id="anHrLab">' + (hs.length ? lo + ':00 ～ ' + (hi + 1) % 24 + ':00' : '不限') + '</div>' +
+                         '<input type="range" min="0" max="23" value="' + lo + '" id="anHrA"><input type="range" min="0" max="23" value="' + hi + '" id="anHrB">' +
+                         '<div class="an-hr-tick"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>' +
+                         (hs.length ? '<button type="button" class="an-mini" id="anHrClr">不限</button>' : '') + '</div>';
+                } else if (d.o === 'symbols') {   // 幣種：搜尋＋常見的先顯示
+                    var syms = m.symbols || [], picked = (f.symbol || []).concat(f.symbol_exc || []);
+                    var show = AN_COIN_ALL ? syms : syms.slice(0, 12).concat(picked.filter(function(x) { return syms.slice(0, 12).indexOf(x) < 0; }));
+                    h += '<input class="an-search" id="anCoinQ" placeholder="🔍 搜尋幣種…" autocomplete="off"><div class="an-coins">' +
+                         show.map(function(sy) { return anChip('symbol', sy, sy, coinLogo(sy, 'sm')); }).join('') +
+                         (syms.length > 12 ? '<button type="button" class="an-mini" id="anCoinMore">' + (AN_COIN_ALL ? '收起' : '＋ 更多 ' + (syms.length - 12)) + '</button>' : '') + '</div>';
                 } else {
-                    var opts = d.o === 'symbols' ? (m.symbols || []).map(function(s) { return [s, s]; }) :
-                               d.o === 'hours' ? Array.apply(null, Array(24)).map(function(_, i) { return [i, String(i)]; }) : d.o;
-                    var cur = f[d.k] || [];
-                    opts.forEach(function(o) { h += '<button type="button" class="an-chip' + (cur.indexOf(o[0]) >= 0 ? ' on' : '') + '" data-anl="' + d.k + '" data-v=\'' + JSON.stringify(o[0]) + '\'>' + escapeHtml(o[1]) + '</button>'; });
+                    d.o.forEach(function(o) { h += anChip(d.k, o[0], o[1]); });
                 }
-                h += '</div>';
+                h += '</div></div>';
             });
+            if (secIdx >= 0) h += '</div></div>';
             var box = document.getElementById('anFilters');
             box.innerHTML = h;
-            box.querySelectorAll('[data-anl]').forEach(function(b) {
+            box.querySelectorAll('[data-ansec]').forEach(function(b) {
                 b.addEventListener('click', function() {
+                    var k = this.getAttribute('data-ansec');
+                    if (AN_SEC_OPEN[k]) delete AN_SEC_OPEN[k]; else AN_SEC_OPEN[k] = 1;
+                    anSecSave();
+                    var g = this.parentNode; g.classList.toggle('open', !!AN_SEC_OPEN[k]);
+                    this.querySelector('i').textContent = AN_SEC_OPEN[k] ? '▾' : '▸';
+                });
+            });
+            box.querySelectorAll('[data-anl]').forEach(function(b) {
+                b.addEventListener('click', function() {   // 只看 → 排除 → 取消
                     var k = this.getAttribute('data-anl'), v = JSON.parse(this.getAttribute('data-v'));
-                    var arr = (anState.f[k] || []).slice(), i = arr.indexOf(v);
-                    if (i >= 0) arr.splice(i, 1); else arr.push(v);
-                    if (arr.length) anState.f[k] = arr; else delete anState.f[k];
-                    this.classList.toggle('on', i < 0);
-                    anQueryLater();
+                    var inc = (anState.f[k] || []).slice(), exc = (anState.f[k + '_exc'] || []).slice();
+                    var i = inc.indexOf(v), e = exc.indexOf(v);
+                    if (i >= 0) { inc.splice(i, 1); exc.push(v); }
+                    else if (e >= 0) { exc.splice(e, 1); }
+                    else inc.push(v);
+                    if (inc.length) anState.f[k] = inc; else delete anState.f[k];
+                    if (exc.length) anState.f[k + '_exc'] = exc; else delete anState.f[k + '_exc'];
+                    this.className = 'an-chip' + (inc.indexOf(v) >= 0 ? ' on' : exc.indexOf(v) >= 0 ? ' ex' : '');
+                    anChanged();
                 });
             });
             box.querySelectorAll('[data-ant3]').forEach(function(b) {
                 b.addEventListener('click', function() {
                     var v = this.getAttribute('data-ant3'), inc = (anState.f.warn_inc || []).slice(), exc = (anState.f.warn_exc || []).slice();
                     var i = inc.indexOf(v), e = exc.indexOf(v);
-                    if (i >= 0) { inc.splice(i, 1); exc.push(v); }          // 只看有 → 排除
-                    else if (e >= 0) { exc.splice(e, 1); }                 // 排除 → 不管
-                    else { inc.push(v); }                                  // 不管 → 只看有
+                    if (i >= 0) { inc.splice(i, 1); exc.push(v); }
+                    else if (e >= 0) { exc.splice(e, 1); }
+                    else { inc.push(v); }
                     if (inc.length) anState.f.warn_inc = inc; else delete anState.f.warn_inc;
                     if (exc.length) anState.f.warn_exc = exc; else delete anState.f.warn_exc;
                     this.className = 'an-chip' + (inc.indexOf(v) >= 0 ? ' on' : exc.indexOf(v) >= 0 ? ' ex' : '');
-                    anQueryLater();
+                    anChanged();
                 });
             });
             box.querySelectorAll('[data-anb]').forEach(function(b) {
@@ -2608,15 +2703,126 @@
                     var k = this.getAttribute('data-anb'), v = this.getAttribute('data-v') === 'true';
                     if (anState.f[k] === v) delete anState.f[k]; else anState.f[k] = v;
                     box.querySelectorAll('[data-anb="' + k + '"]').forEach(function(x) { x.classList.toggle('on', anState.f[k] === (x.getAttribute('data-v') === 'true')); });
-                    anQueryLater();
+                    anChanged();
                 });
             });
             box.querySelectorAll('[data-ank]').forEach(function(inp) {
                 inp.addEventListener('change', function() {
                     var k = this.getAttribute('data-ank'), v = this.value;
                     if (v === '') delete anState.f[k]; else anState.f[k] = this.type === 'number' ? +v : v;
-                    anQueryLater();
+                    anChanged();
                 });
+            });
+            var hrA = document.getElementById('anHrA'), hrB = document.getElementById('anHrB');
+            if (hrA) {
+                var hrSet = function(fire) {
+                    var a = +hrA.value, b2 = +hrB.value, list = [];
+                    for (var x = a; ; x = (x + 1) % 24) { list.push(x); if (x === b2 || list.length > 24) break; }
+                    document.getElementById('anHrLab').textContent = a + ':00 ～ ' + (b2 + 1) % 24 + ':00' + (a > b2 ? '（跨午夜）' : '');
+                    if (!fire) return;
+                    if (list.length >= 24) delete anState.f.hour; else anState.f.hour = list;
+                    anChanged();
+                };
+                [hrA, hrB].forEach(function(el) { el.addEventListener('input', function() { hrSet(false); }); el.addEventListener('change', function() { hrSet(true); }); });
+                var clr = document.getElementById('anHrClr');
+                if (clr) clr.addEventListener('click', function() { delete anState.f.hour; anRenderFilters(); anChanged(); });
+            }
+            var cq = document.getElementById('anCoinQ');
+            if (cq) cq.addEventListener('input', function() {
+                var q = this.value.trim().toUpperCase();
+                if (q && !AN_COIN_ALL) { AN_COIN_ALL = true; anRenderFilters(); var c2 = document.getElementById('anCoinQ'); c2.value = q; c2.focus(); c2.dispatchEvent(new Event('input')); return; }
+                box.querySelectorAll('.an-coins [data-anl]').forEach(function(b) { b.style.display = !q || JSON.parse(b.getAttribute('data-v')).indexOf(q) >= 0 ? '' : 'none'; });
+            });
+            var more = document.getElementById('anCoinMore');
+            if (more) more.addEventListener('click', function() { AN_COIN_ALL = !AN_COIN_ALL; anRenderFilters(); anFacets(); });
+            anTokens();
+            anFacets();
+        }
+        function anChanged() { anTokens(); anQueryLater(); }
+        // 每個選項下面的小字：加上它之後剩幾筆、勝率
+        function anFacets() {
+            var fc = (anState.last && anState.last.facets) || {};
+            document.querySelectorAll('#anFilters small.fc').forEach(function(el) {
+                var g = (fc[el.getAttribute('data-fk')] || {})[el.getAttribute('data-fv')];
+                el.textContent = g ? g[0] + '筆 · ' + g[1] + '%' : '0 筆';
+                el.className = 'fc' + (g && g[0] >= 20 ? (g[1] >= 55 ? ' good' : g[1] <= 42 ? ' bad' : '') : '');
+            });
+            // 每一組的條件數
+            document.querySelectorAll('#anFilters [data-ansec]').forEach(function(b) {
+                var k = b.getAttribute('data-ansec'), i = AN_DEFS.findIndex(function(d) { return d.sec === k; }), n = anSecCount(i);
+                var c = b.querySelector('.an-cnt');
+                if (n && !c) { c = document.createElement('span'); c.className = 'an-cnt'; b.insertBefore(c, b.querySelector('i')); }
+                if (c) { if (n) c.textContent = n; else c.remove(); }
+            });
+        }
+        // 上面一排「目前條件」：每個條件一個標籤，按 ✕ 拿掉
+        function anTokens() {
+            var f = anState.f, t = [];
+            AN_DEFS.forEach(function(d) {
+                if (d.sec) return;
+                var nm = d.l.replace(/（.*?）/g, '');
+                if (d.range) {
+                    var lo = f[d.k + '_min'], hi = f[d.k + '_max'];
+                    if (lo != null || hi != null) t.push(['r:' + d.k, nm + ' ' + (lo != null ? lo : '') + '～' + (hi != null ? hi : ''), 0]);
+                } else if (d.date) {
+                    if (f.date_from || f.date_to) t.push(['d:', (f.date_from || '') + '～' + (f.date_to || ''), 0]);
+                } else if (d.tri) {
+                    var nmw = function(v) { var o = d.tri.filter(function(x) { return x[0] === v; })[0]; return o ? o[1] : v; };
+                    (f.warn_inc || []).forEach(function(v) { t.push(['wi:' + v, '有「' + nmw(v) + '」', 0]); });
+                    (f.warn_exc || []).forEach(function(v) { t.push(['we:' + v, '沒有「' + nmw(v) + '」', 1]); });
+                } else if (d.b) {
+                    if (f[d.k] != null) t.push(['b:' + d.k, nm + '：' + d.b.filter(function(o) { return o[0] === f[d.k]; })[0][1], 0]);
+                } else if (d.k === 'hour') {
+                    if (f.hour && f.hour.length) t.push(['h:', '幾點 ' + f.hour[0] + '～' + (f.hour[f.hour.length - 1] + 1) % 24, 0]);
+                } else {
+                    (f[d.k] || []).forEach(function(v) { t.push(['li:' + d.k + ':' + JSON.stringify(v), (d.k === 'symbol' ? '' : nm + '：') + anOptLabel(d, v), 0]); });
+                    (f[d.k + '_exc'] || []).forEach(function(v) { t.push(['le:' + d.k + ':' + JSON.stringify(v), '排除 ' + (d.k === 'symbol' ? '' : nm + '：') + anOptLabel(d, v), 1]); });
+                }
+            });
+            var box = document.getElementById('anTokens');
+            box.innerHTML = '<span class="k">目前條件</span><span class="an-tok scope">時間：' + escapeHtml(anScope().label) + '</span>' +
+                (t.length ? t.map(function(x) { return '<button type="button" class="an-tok' + (x[2] ? ' x' : '') + '" data-tok=\'' + escapeHtml(x[0]) + '\'>' + escapeHtml(x[1]) + '<i>✕</i></button>'; }).join('') +
+                 '<button type="button" class="an-clear" id="anClear">全部清除</button>' : '<span class="an-none">沒有其他條件（全部）</span>');
+            box.querySelectorAll('[data-tok]').forEach(function(b) {
+                b.addEventListener('click', function() {
+                    var tk = this.getAttribute('data-tok'), p = tk.split(':'), f2 = anState.f;
+                    if (p[0] === 'r') { delete f2[p[1] + '_min']; delete f2[p[1] + '_max']; }
+                    else if (p[0] === 'd') { delete f2.date_from; delete f2.date_to; }
+                    else if (p[0] === 'h') delete f2.hour;
+                    else if (p[0] === 'b') delete f2[p[1]];
+                    else if (p[0] === 'wi' || p[0] === 'we') { var wk = p[0] === 'wi' ? 'warn_inc' : 'warn_exc'; f2[wk] = (f2[wk] || []).filter(function(x) { return x !== p[1]; }); if (!f2[wk].length) delete f2[wk]; }
+                    else { var key = p[1] + (p[0] === 'le' ? '_exc' : ''), val = JSON.parse(p.slice(2).join(':')); f2[key] = (f2[key] || []).filter(function(x) { return x !== val; }); if (!f2[key].length) delete f2[key]; }
+                    anRenderFilters(); anQueryLater();
+                });
+            });
+            var c = document.getElementById('anClear');
+            if (c) c.addEventListener('click', function() { anState.f = {}; anRenderFilters(); anQuery(); });
+        }
+        // 我的常用：把目前條件存起來（存在這台裝置）
+        function anPresetsGet() { try { return JSON.parse(localStorage.getItem('xuanAnPresets') || '[]') || []; } catch (e) { return []; } }
+        function anRenderPresets() {
+            var ps = anPresetsGet(), box = document.getElementById('anPresets');
+            box.innerHTML = '<span class="k">我的常用</span>' + ps.map(function(p, i) {
+                return '<span class="an-pre"><button type="button" data-anpre="' + i + '">★ ' + escapeHtml(p.name) + '</button><i data-anpredel="' + i + '" title="刪掉">✕</i></span>';
+            }).join('') + '<span class="an-pre-add" id="anPreAdd"><button type="button" id="anPreBtn">＋ 把目前條件存成常用</button></span>';
+            box.querySelectorAll('[data-anpre]').forEach(function(b) {
+                b.addEventListener('click', function() { anState.f = JSON.parse(JSON.stringify(anPresetsGet()[+this.getAttribute('data-anpre')].f)); anRenderFilters(); anQuery(); });
+            });
+            box.querySelectorAll('[data-anpredel]').forEach(function(b) {
+                b.addEventListener('click', function() { var l = anPresetsGet(); l.splice(+this.getAttribute('data-anpredel'), 1); try { localStorage.setItem('xuanAnPresets', JSON.stringify(l)); } catch (e) {} anRenderPresets(); });
+            });
+            document.getElementById('anPreBtn').addEventListener('click', function() {
+                var wrap = document.getElementById('anPreAdd');
+                wrap.innerHTML = '<input id="anPreName" maxlength="20" placeholder="取個名字，例如 D 段順勢"><button type="button" id="anPreSave">存</button>';
+                var inp = document.getElementById('anPreName'); inp.focus();
+                var save = function() {
+                    var nm = inp.value.trim(); if (!nm) { anRenderPresets(); return; }
+                    var l = anPresetsGet(); l.push({ name: nm, f: JSON.parse(JSON.stringify(anState.f)) });
+                    try { localStorage.setItem('xuanAnPresets', JSON.stringify(l.slice(-12))); } catch (e) {}
+                    anRenderPresets();
+                };
+                document.getElementById('anPreSave').addEventListener('click', save);
+                inp.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing) save(); if (e.key === 'Escape') anRenderPresets(); });
             });
         }
         function anSummaryText() {
@@ -2657,6 +2863,7 @@
         function anQueryLater() { clearTimeout(anState.timer); anState.timer = setTimeout(anQuery, 250); }
         function anQuery() {
             anSummaryText();
+            anTokens();
             var res = document.getElementById('anResult');
             var seq = anState.seq = (anState.seq || 0) + 1;   // 連續按很快時，只用最後一次的結果（舊的晚回來就丟掉）
             fetch('/api/analysis/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters: anState.f, group_by: anState.group, scope: anScope() }) })
@@ -2665,6 +2872,7 @@
                     if (!j.ok) { res.innerHTML = '<div class="empty">' + escapeHtml(j.error || '算不出來') + '</div>'; return; }
                     anState.last = j;
                     anRender(j);
+                    anFacets();
                 }).catch(function() { res.innerHTML = '<div class="empty">載入失敗</div>'; });
         }
         function anSign(v, d) { return v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(d == null ? 1 : d); }
@@ -2689,15 +2897,15 @@
                 h += '<div class="sub-h" style="margin-top:14px">分組：' + escapeHtml((AN_GROUPS.filter(function(g) { return g[0] === j.group; })[0] || ['', ''])[1]) + '</div>' +
                      '<div class="st-scroll"><table class="st-table"><thead><tr><th></th><th>筆數</th><th>勝率</th><th></th><th>總R</th><th>平均</th></tr></thead><tbody>' +
                      j.groups.map(function(g) {
-                         return '<tr><td class="lab">' + escapeHtml(g.label) + '</td><td class="mono">' + g.n + '</td><td><span class="wr ' + (g.win_rate >= 50 ? 'pos' : 'neg') + '">' + g.win_rate.toFixed(0) + '%</span>' + (g.n < 20 ? '<span class="nsub">少</span>' : '') + '</td>' +
+                         return '<tr><td class="lab">' + (j.group === 'symbol' ? coinLogo(g.label, 'sm') : '') + escapeHtml(g.label) + '</td><td class="mono">' + g.n + '</td><td><span class="wr ' + (g.win_rate >= 50 ? 'pos' : 'neg') + '">' + g.win_rate.toFixed(0) + '%</span>' + (g.n < 20 ? '<span class="nsub">少</span>' : '') + '</td>' +
                                 '<td class="bar-cell"><div class="minibar"><i style="width:' + Math.min(100, g.win_rate) + '%"></i></div></td><td><span class="wr ' + (g.total_r >= 0 ? 'pos' : 'neg') + '">' + anSign(g.total_r) + 'R</span></td><td class="mono">' + anSign(g.avg_r, 2) + '</td></tr>';
                      }).join('') + '</tbody></table></div>';
             }
             var tr = (j.trades || []).slice(0, 150);
-            h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>含數據</th><th>燈</th><th>數據</th><th>警示</th><th>結果</th><th>盤面</th></tr></thead><tbody>' +
+            h += '<div class="sub-h" style="margin-top:14px">符合的單子（新到舊，最多 150 筆；點一下看 K 線）</div><div class="st-scroll an-trades"><table class="st-table"><thead><tr><th>時間</th><th>幣</th><th>方向</th><th>週期</th><th>分數</th><th>含數據</th><th>燈</th><th>CVD</th><th>警示</th><th>結果</th><th>盤面</th></tr></thead><tbody>' +
                 tr.map(function(t) {
-                    var dataW = t.data_rel ? ({ support: '支持', oppose: '反向', none: '無', na: '?' }[t.data_rel] + (t.data_strength === 'strong' ? '強' : '')) : '—';
-                    return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : t.strategy === 'ict' ? ' <small>ICT</small>' : t.strategy === 'lict' ? ' <small>流TV</small>' : t.strategy === 'w31' ? ' <small>3+1全</small>' : t.strategy === 'wlp' ? ' <small>豹全</small>' : '') + '</td>' +
+                    var dataW = t.cvd2 ? ({ trend: '順勢馬刺', spur: '馬刺', against: '逆勢', other: '其他' }[t.cvd2] || t.cvd2) : '—';
+                    return '<tr class="coin-row" data-ant="' + t.id + '" data-ans="' + escapeHtml(t.symbol) + '"><td class="mono">' + tradeTime(t.candle_time) + '</td><td class="lab">' + coinLogo(t.symbol, 'sm') + escapeHtml(t.symbol) + (t.strategy === 'liq' ? ' <small>流</small>' : t.strategy === 'ict' ? ' <small>ICT</small>' : t.strategy === 'lict' ? ' <small>流TV</small>' : t.strategy === 'w31' ? ' <small>3+1全</small>' : t.strategy === 'wlp' ? ' <small>豹全</small>' : '') + '</td>' +
                            '<td>' + (t.dir === 'long' ? '<span class="pos-text">▲ 多</span>' : '<span class="neg-text">▼ 空</span>') + '</td><td>' + t.tf + '</td><td class="mono">' + (t.score != null ? t.score : '—') + '</td><td class="mono">' + (t.score_mix != null ? t.score_mix : '—') + '</td>' +
                            '<td class="mono">' + (t.lights != null ? t.lights : '—') + '</td><td>' + dataW + '</td><td class="an-w">' + ((t.warns && t.warns.length) ? '⚠ ' + t.warns.map(function(w) { return AN_WARN_S[w] || w; }).join('・') : '—') + '</td><td>' + (t.win ? '<span class="res-chip w">' + anSign(t.r) + 'R</span>' : '<span class="res-chip l">' + anSign(t.r) + 'R</span>') + '' + '</td>' +
                            '<td><button class="snap-btn" type="button" data-ansnap="' + t.id + '">盤面</button></td></tr>';
@@ -3004,7 +3212,7 @@
                 var dir = t.direction === 'long' ? '<span class="pos-text">▲ 做多</span>' : '<span class="neg-text">▼ 做空</span>';
                 return '<tr class="coin-row' + (t.id === coinState.sel ? ' sel' : '') + '" data-tid="' + t.id + '">' +
                        '<td class="mono">' + tradeTime(t.candle_time) + '</td><td>' + dir + '</td><td class="mono">' + (t.total_score != null ? t.total_score : '—') + '</td>' +
-                       '<td>' + (t.lights ? lightsHtml(t) : '—') + '</td><td>' + (t.data_brief ? dsChipHtml(t) : '—') + '</td>' +
+                       '<td>' + (t.lights ? lightsHtml(t) : '—') + '</td><td>' + (dsChipHtml(t) || '—') + '</td>' +
                        '<td class="mono">' + formatPrice(t.entry_price) + '</td><td class="mono neg-text">' + formatPrice(t.sl_price) + '</td><td class="mono pos-text">' + formatPrice(t.tp_price) + '</td>' +
                        '<td class="mono">' + holdText(t) + '</td><td>' + res + '</td></tr>';
             }).join('');
@@ -3230,23 +3438,7 @@
                 var oi = m.open_interest;
                 h += '<div class="tile"><div class="t-label">持倉量 OI</div>' +
                      (oi == null ? '<div class="t-val none">— 無資料</div>' : '<div class="t-val mono">' + fmtUsd(oi) + '</div><div class="t-sub">還沒平倉的合約總值</div>') + '</div>';
-                if (!okx || !okx.ok) {
-                    return h + '<div class="tile lk-lights-tile"><div class="t-label">多空人數比・CVD（15m）</div><div class="t-val none">— ' + escapeHtml((okx && okx.error) || '無資料') + '</div></div>';
-                }
-                var ls = okx.ls;
-                if (ls) {
-                    var w = ls.trend === 'up' ? '▲ 做多的人變多' : ls.trend === 'down' ? '▼ 做多的人變少' : '— 差不多';
-                    h += '<div class="tile"><div class="t-label">多空人數比（15m）</div>' +
-                         '<div class="t-val ' + (ls.trend === 'up' ? 'long' : ls.trend === 'down' ? 'short' : 'none') + '"><span class="mono">' + ls.now.toFixed(2) + '</span> ' + w + '</div>' +
-                         spark(ls.series, ls.trend) + '<div class="t-sub">1 小時前 <b class="mono">' + ls.before.toFixed(2) + '</b>・線是近 6 小時</div></div>';
-                }
-                var c = okx.cvd;
-                if (c) {
-                    var w2 = c.trend === 'up' ? '▲ 買方在推' : c.trend === 'down' ? '▼ 賣方在推' : '— 買賣差不多';
-                    h += '<div class="tile"><div class="t-label">CVD（15m）</div>' +
-                         '<div class="t-val ' + (c.trend === 'up' ? 'long' : c.trend === 'down' ? 'short' : 'none') + '">' + w2 + '</div>' +
-                         spark(c.series, c.trend) + '<div class="t-sub">近 1 小時淨買 <b class="mono">' + fmtUsd(c.delta_1h) + '</b>・線是近 6 小時</div></div>';
-                }
+                // 舊版 OKX 15 分鐘多空比、CVD 12/31 拿掉（數據改看新版 SOP）
                 return h;
             }
             // 斐波那契 0.5：昨天日 K 高低點的一半，看現在價格在上面還是下面
@@ -3295,7 +3487,7 @@
                 (r.incomplete ? '<div class="lk-open" style="border-color:var(--short);background:var(--short-soft)">⚠️ 這次有部分 K 線沒抓到（BingX 剛好忙線），所以有些燈號或欄位是空的。再按一次「查詢」就會重抓。</div>' : '') +
                 tiles +
                 lkSop2Html(r.sop2) +
-                '<div class="ds-wrap">' + dsFullHtml(r.data_sop, null, '數據分析｜' + r.base) + '</div>' +
+
                 '<div class="score-pair">' + lkScoreCol('long', r.score_long) + lkScoreCol('short', r.score_short) + '</div>' +
                 '<div class="lk-note">這是「如果現在進場」的試算，不是訊號，也不會被記錄或發通知。' +
                     (r.incomplete ? '　⚠️ 部分資料抓不到，分數可能偏低。' : '') +
