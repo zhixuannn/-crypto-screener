@@ -3391,7 +3391,7 @@
             var W = L + weeks * (cs + gap) + 10, H = Tp + 7 * (cs + gap) + 30;
             var svg = vzSvg(box, Math.max(W, 320), H);
             ['一', '二', '三', '四', '五', '六', '日'].forEach(function(x, i) { vzEl(svg, 'text', { x: L - 8, y: Tp + i * (cs + gap) + cs * 0.68, 'text-anchor': 'end', 'font-size': 11, fill: cDim }, x); });
-            var wk = 0, best = null, worst = null, lastMonth = -1, scale = 0;
+            var wk = 0, best = null, worst = null, labeled = {}, scale = 0;
             keys.forEach(function(k) { scale = Math.max(scale, Math.abs(day[k].r)); });
             scale = Math.max(3, scale * 0.8);
             for (var d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
@@ -3401,7 +3401,9 @@
                 var rc = vzEl(svg, 'rect', { x: x, y: y, width: cs, height: cs, rx: 4, fill: v ? vzRc(v.r, cW, cL, neutral, scale) : neutral, 'fill-opacity': v ? 1 : 0.45 });
                 vzTip(rc, k + (v ? '：' + v.n + ' 筆，' + (v.r > 0 ? '+' : '') + v.r.toFixed(1) + 'R（勝率 ' + Math.round(v.w / v.n * 100) + '%）' : '：沒有單'));
                 if (v && cs >= 20 && Math.abs(v.r) >= scale * 0.45) vzEl(svg, 'text', { x: x + cs / 2, y: y + cs * 0.68, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#fff', 'pointer-events': 'none' }, (v.r > 0 ? '+' : '') + Math.round(v.r));
-                if (d.getUTCMonth() !== lastMonth) { lastMonth = d.getUTCMonth(); vzEl(svg, 'text', { x: x, y: Tp - 8, 'font-size': 11, fill: cDim }, (d.getUTCMonth() + 1) + '月'); }
+                // 月份標籤：第一欄標「第一筆單」那個月，之後哪一欄遇到 1 號就標新月份（同一欄只標一次，不會疊在一起）
+                var lab = wk === 0 ? (k === keys[0] ? d.getUTCMonth() + 1 : null) : (d.getUTCDate() === 1 ? d.getUTCMonth() + 1 : null);
+                if (lab && !labeled[wk] && !labeled[wk - 1]) { labeled[wk] = 1; vzEl(svg, 'text', { x: x, y: Tp - 8, 'font-size': 11, fill: cDim }, lab + '月'); }
                 if (v) { if (!best || v.r > best[1]) best = [k, v.r]; if (!worst || v.r < worst[1]) worst = [k, v.r]; }
             }
             [[-scale, '虧'], [0.0001, '0'], [scale, '賺']].forEach(function(q, i) {
@@ -3409,7 +3411,8 @@
                 vzEl(svg, 'text', { x: L + i * 56 + 17, y: H - 10, 'font-size': 11, fill: cDim }, q[1]);
             });
             var good = keys.filter(function(k) { return day[k].r > 0; }).length;
-            box.insertAdjacentHTML('beforeend', '<div class="viz-ins">' + keys.length + ' 個有單的日子，<b>' + good + ' 天</b>賺錢；最好 ' + best[0].slice(5) + '（' + (best[1] > 0 ? '+' : '') + best[1].toFixed(1) + 'R），最差 ' + worst[0].slice(5) + '（' + worst[1].toFixed(1) + 'R）</div>');
+            if (keys.length < 3) box.insertAdjacentHTML('beforeend', '<div class="viz-ins">天數太少看不出什麼，上面的期間選「近 30 天」或「全部」，日曆會比較有意思</div>');
+            else box.insertAdjacentHTML('beforeend', '<div class="viz-ins">' + keys.length + ' 個有單的日子，<b>' + good + ' 天</b>賺錢；最好 ' + best[0].slice(5) + '（' + (best[1] > 0 ? '+' : '') + best[1].toFixed(1) + 'R），最差 ' + worst[0].slice(5) + '（' + worst[1].toFixed(1) + 'R）</div>');
         }
         function vzBarcode(T, cW, cL, cDim, cLine, cTxt) {
             var box = document.getElementById('vizBar'); if (!box) return;
