@@ -1191,18 +1191,23 @@
         var TV_LOGO = { SP500: 'indices/s-and-p-500', NASDAQ100: 'indices/nasdaq-100', DOWJONES: 'indices/dow-30', RUSSELL2000: 'indices/russell-2000', NVDA: 'nvidia', SPCX: 'spacex', WLFI: 'crypto/XTVCWLFIO' };
         function coinLogo(base, size) {
             var b = String(base || '').toUpperCase().split('/')[0].replace(/^1000+/, '');
-            if (STOCK_JS[b]) b = STOCK_JS[b][0];            // BingX 長代號 → SP500 這種名字
+            var stk = !!STOCK_NAMES[b], mm = /^NCS[IK](.+)2USD$/.exec(b);
+            if (STOCK_JS[b]) { b = STOCK_JS[b][0]; stk = true; }          // BingX 長代號 → SP500 這種名字
+            else if (mm) { b = mm[1]; stk = true; }                      // 其他美股：NCSKAAPL2USD → AAPL
             var cls = 'coin-ico' + (size ? ' ' + size : '');
             if (!b || /[^A-Z0-9]/.test(b)) return '<span class="' + cls + ' lt">' + escapeHtml(b.charAt(0) || '?') + '</span>';
-            var id = TV_LOGO[b] || ((STOCK_NAMES[b] ? '' : 'crypto/XTVC') + b);
-            return '<img class="' + cls + '" alt="" loading="lazy" data-b="' + b + '" src="https://s3-symbol-logo.tradingview.com/' + id + '.svg" onerror="coinLogoErr(this)">';
+            var src = TV_LOGO[b] ? 'https://s3-symbol-logo.tradingview.com/' + TV_LOGO[b] + '.svg'
+                    : stk ? 'https://financialmodelingprep.com/image-stock/' + b + '.png'        // 美股公司 logo（用股票代號）
+                    : 'https://s3-symbol-logo.tradingview.com/crypto/XTVC' + b + '.svg';
+            return '<img class="' + cls + '" alt="" loading="lazy" data-b="' + b + '"' + (stk ? ' data-stk="1"' : '') + ' src="' + src + '" onerror="coinLogoErr(this)">';
         }
         var CMC_IDS = {{ (cmc_ids or {})|tojson }};
         function coinLogoErr(img) {
             var b = img.getAttribute('data-b') || '', step = +(img.getAttribute('data-step') || 0) + 1;
             img.setAttribute('data-step', step);
-            if (step === 1 && !STOCK_NAMES[b] && !TV_LOGO[b]) { img.src = 'https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg'; return; }
+            if (step === 1 && !img.getAttribute('data-stk') && !TV_LOGO[b]) { img.src = 'https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + b.toLowerCase() + '.svg'; return; }
             if (step <= 2 && CMC_IDS[b]) { img.setAttribute('data-step', 2); img.src = 'https://s2.coinmarketcap.com/static/img/coins/64x64/' + CMC_IDS[b] + '.png'; return; }
+            if (step <= 3 && !img.getAttribute('data-stk') && b.length >= 3) { img.setAttribute('data-step', 3); img.src = 'https://financialmodelingprep.com/image-stock/' + b + '.png'; return; }   // 也可能是美股代號
             var sp = document.createElement('span'); sp.className = img.className + ' lt'; sp.textContent = b.charAt(0) || '?';
             img.replaceWith(sp);
         }
@@ -3501,7 +3506,7 @@
             var tvUrl = 'https://tw.tradingview.com/chart/?symbol=' + encodeURIComponent(r.tv_symbol);
             box.innerHTML =
                 '<div class="lk-head">' +
-                    '<div class="lk-title">' + coinLogo(r.base, 'big') + '<span class="lk-sym">' + escapeHtml(r.base) + '</span>' +
+                    '<div class="lk-title">' + coinLogo(r.symbol || r.base, 'big') + '<span class="lk-sym">' + escapeHtml(r.base) + '</span>' +
                         '<span class="lk-price">' + formatPrice(r.price) + '</span>' + chg + '</div>' +
                     '<div class="lk-actions">' +
                         '<button class="lk-btn" id="lkSwitchChart">看這隻的圖表</button>' +
