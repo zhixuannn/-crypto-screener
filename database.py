@@ -981,12 +981,18 @@ def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, ti
     wins = 0
     curve = []
     buckets = {}   # 分數區間 -> {'total','wins','r'}
+    trades = []    # 統計頁視覺化用：每筆 [訊號時間(分鐘), 做多1/做空0, 贏1/輸0, R, 最多賺R, 最多賠R, 幣]
+    _disp = __import__('stocks').display
 
     for r in rows:
         r_mult = _row_r_multiple(r)
         is_win = r['status'] == 'tp_hit'
         total_r += r_mult
         curve.append(round(total_r, 3))
+        trades.append([int((r['candle_time'] or r['detected_at'] or 0) // 60000), 1 if r['direction'] == 'long' else 0,
+                       1 if is_win else 0, round(r_mult, 2),
+                       None if r['mfe_r'] is None else round(r['mfe_r'], 2), None if r['mae_r'] is None else round(r['mae_r'], 2),
+                       _disp(r['symbol'])])
         if is_win:
             wins += 1
 
@@ -1042,6 +1048,7 @@ def get_stats(start_ms: int = None, end_ms: int = None, strategy: str = None, ti
         'by_score': by_score,
         'by_lights': _lights_stats(rows),
         'extra': _extra_stats(rows),
+        'trades': trades[-3000:],
     }
 
     per_symbol = []
