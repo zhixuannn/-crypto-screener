@@ -9,7 +9,8 @@
        現貨、合約兩條都同方向 6 分｜只有一條同方向 3 分｜都沒有 0 分
   ② 超級趨勢（5 分 K，ATR 10、倍數 3，跟 TradingView 一樣）：跟訊號同方向 9 分
   ③ 聚合 OI（訊號那根 5 分 K，1 分 K 資料）：增加（有人開倉）3 分
-  ④ 訂單簿深度差值（BingX，現價上下 5% 內：買單 − 賣單，訊號當下抓一次）：跟訊號同方向 2 分
+  ④ 訂單簿深度差值（BingX，現價上下 5% 內：買單 − 賣單）：自動下單清單的商品每 2 分鐘記一次，
+     看「跟 30 分鐘前比」往哪邊變（1/1 起）；其他商品看當下哪邊多。跟訊號同方向 2 分、差不多 1 分
   （資金費率 2027/1/1 拿掉；超級趨勢比 CVD 重要）
 抓不到的項目給中間分。狀態存在 data_sop['v2']，分數每次用 score() 重算（之後改配分，舊紀錄也會跟著用新配分）。
 """
@@ -31,6 +32,9 @@ PIV = 3                         # 轉折高低點：左右各 3 根都比它低�
 OI_FLAT = 0.0002                # OI 變化不到 0.02% → 持平
 DEPTH_PCT = 0.05                # 訂單簿看現價上下 5%
 DEPTH_FLAT = 0.05               # 買賣差不到 5% → 差不多
+DEPTH_EVERY = 120               # 自動下單的商品：每 2 分鐘記一次訂單簿（看變化用）
+DEPTH_BACK = 30 * 60_000        # 跟 30 分鐘前比
+DEPTH_CHG_FLAT = 0.05           # 變化不到 5 個百分點 → 差不多
 FUND_BASE = 0.0001              # 0.01%：一般正常的資金費率
 
 FUT_EX = ('binance', 'okx', 'bybit', 'bitget')
@@ -303,6 +307,59 @@ def _depth(symbol):
     return {'bid': round(b), 'ask': round(a), 'r': round((b - a) / (a + b), 4), 'reach': round(min(reach, DEPTH_PCT) * 100, 2)}
 
 
+# ---------------------------------------------------------------- 訂單簿歷史（只記自動下單清單的商品，放記憶體、保留 1 小時）
+import threading
+from collections import deque
+_dhist = {}                 # ccxt 代號 → deque[(毫秒, r)]
+_dlock = threading.Lock()
+
+
+def _bot_ccxt_symbols():
+    try:
+        import bot
+        names = bot.symbol_names()
+    except Exception:
+        names = set()
+    out = []
+    for n in names or []:
+        raw = stocks.raw_base(n) or n
+        out.append(f'{raw}/USDT:USDT')
+    return out
+
+
+def _depth_record(symbol, d):
+    if not d:
+        return
+    with _dlock:
+        q = _dhist.setdefault(symbol, deque(maxlen=40))
+        q.append((int(time.time() * 1000), d['r']))
+
+
+def depth_then(symbol, back_ms=DEPTH_BACK):
+    """大約 back_ms 之前（前後 8 分鐘內最接近的一筆）的買賣差 r；沒有就 None。"""
+    want = int(time.time() * 1000) - back_ms
+    with _dlock:
+        q = list(_dhist.get(symbol) or [])
+    best = min(q, key=lambda x: abs(x[0] - want), default=None)
+    if best and abs(best[0] - want) <= 8 * 60_000:
+        return best[1]
+    return None
+
+
+def depth_loop(first_delay=60):
+    """背景：每 2 分鐘幫自動下單清單的商品記一次訂單簿深度差。"""
+    time.sleep(first_delay)
+    while True:
+        t0 = time.time()
+        for sym in _bot_ccxt_symbols():
+            try:
+                _depth_record(sym, _depth(sym))
+            except Exception as e:
+                logger.debug(f'[訂單簿紀錄] {sym}: {e}')
+            time.sleep(1)
+        time.sleep(max(10, DEPTH_EVERY - (time.time() - t0)))
+
+
 # ---------------------------------------------------------------- 收集（訊號出現後約 1 分鐘呼叫）
 def collect(symbol, candle_time, tf='5m', funding=None, live=True, wait=True):
     """回傳狀態 dict；每一項抓不到就是 None。live=False（補抓太晚）就不抓訂單簿。"""
@@ -343,6 +400,11 @@ def collect(symbol, candle_time, tf='5m', funding=None, live=True, wait=True):
     if live:
         try:
             v['depth'] = _depth(symbol)
+            if v['depth']:
+                prev = depth_then(symbol)
+                if prev is not None:        # 有 30 分鐘前的紀錄 → 看變化
+                    v['depth']['prev'] = prev
+                    v['depth']['chg'] = round(v['depth']['r'] - prev, 4)
         except Exception as e:
             logger.info(f'[數據新版] {base} 訂單簿抓不到: {e}')
     return v
@@ -391,13 +453,24 @@ def score(v, direction):
     if not d:
         add('depth', '抓不到', W['depth'][1])
     else:
-        r = d.get('r') or 0
-        side = 0 if abs(r) < DEPTH_FLAT else (1 if r > 0 else -1)
-        word = '買單多' if side > 0 else '賣單多' if side < 0 else '買賣差不多'
-        add('depth', f'{word}（{r * 100:+.0f}%）', 2 if side == s else 1 if side == 0 else 0)
+        side, txt = depth_side(d)
+        add('depth', txt, 2 if side == s else 1 if side == 0 else 0)
 
 
     return items, sum(it['p'] for it in items)
+
+
+def depth_side(d):
+    """訂單簿：有 30 分鐘前的紀錄就看變化（往買單多變＝偏多），沒有就看現在買賣哪邊多。→ (1/0/-1, 說明)。"""
+    r = d.get('r') or 0
+    if d.get('chg') is not None:
+        c = d['chg']
+        side = 0 if abs(c) < DEPTH_CHG_FLAT else (1 if c > 0 else -1)
+        word = '買單在增加' if side > 0 else '賣單在增加' if side < 0 else '30 分鐘來差不多'
+        return side, f'{word}（30 分前 {d["prev"] * 100:+.0f}% → 現在 {r * 100:+.0f}%）'
+    side = 0 if abs(r) < DEPTH_FLAT else (1 if r > 0 else -1)
+    word = '買單多' if side > 0 else '賣單多' if side < 0 else '買賣差不多'
+    return side, f'{word}（{r * 100:+.0f}%）'
 
 
 def _word(x, name):
@@ -419,8 +492,7 @@ def tags(v, direction):
         out['oi1m'] = 'up' if v['oi'] > 0 else 'down' if v['oi'] < 0 else 'flat'
     d = v.get('depth')
     if d:
-        r = d.get('r') or 0
-        side = 0 if abs(r) < DEPTH_FLAT else (1 if r > 0 else -1)
+        side, _ = depth_side(d)
         out['depth'] = 'with' if side == s else 'even' if side == 0 else 'against'
     return out
 
