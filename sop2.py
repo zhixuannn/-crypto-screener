@@ -6,11 +6,11 @@
        衝過前高又拐下來／跌破前低又拐上來 → 突破前高／跌破前低 → 高點越來越低、低點越來越高 → 最近一小時的斜率 → 都不是＝盤整
      兩條一起看（以做多為例，做空反過來）：
        只看有沒有跟訊號同方向（「馬刺」就是獵豹訊號本身，跟 CVD 無關）：
-       現貨、合約兩條都同方向 6 分｜只有一條同方向 3 分｜都沒有 0 分
+       現貨、合約兩條都同方向 8 分｜只有一條同方向 4 分｜都沒有 0 分
   ② 超級趨勢（5 分 K，ATR 10、倍數 3，跟 TradingView 一樣）：跟訊號同方向 9 分
   ③ 聚合 OI（訊號那根 5 分 K，1 分 K 資料）：增加（有人開倉）3 分
   ④ 訂單簿深度差值（BingX，現價上下 5% 內：買單 − 賣單）：自動下單清單的商品每 2 分鐘記一次，
-     看「跟 30 分鐘前比」往哪邊變（1/1 起）；其他商品看當下哪邊多。跟訊號同方向 2 分、差不多 1 分
+     看「跟 30 分鐘前比」往哪邊變（1/1 起）；其他商品看當下哪邊多。只當參考、不計分（掛單常跟價格反著走）
   （資金費率 2027/1/1 拿掉；超級趨勢比 CVD 重要）
 抓不到的項目給中間分。狀態存在 data_sop['v2']，分數每次用 score() 重算（之後改配分，舊紀錄也會跟著用新配分）。
 """
@@ -42,7 +42,7 @@ SPOT_EX = ('binance', 'okx', 'bybit', 'coinbase')
 _mk = {'t': 0, 'fut': {}, 'spot': {}}
 
 # 配分（l 名稱、m 滿分、mid 抓不到時給的中間分）
-W = {'cvd': (6, 3), 'st': (9, 5), 'oi': (3, 2), 'depth': (2, 1)}      # 共 20 分；超級趨勢比 CVD 重要（2027/1/1）
+W = {'cvd': (8, 4), 'st': (9, 5), 'oi': (3, 2), 'depth': (0, 0)}      # 共 20 分；超級趨勢 > CVD；訂單簿只當參考不計分（2027/1/1）
 
 
 # ---------------------------------------------------------------- Coinalyze 市場清單（多家交易所）
@@ -451,10 +451,10 @@ def score(v, direction):
 
     d = v.get('depth')
     if not d:
-        add('depth', '抓不到', W['depth'][1])
+        add('depth', '抓不到', 0)
     else:
         side, txt = depth_side(d)
-        add('depth', txt, 2 if side == s else 1 if side == 0 else 0)
+        add('depth', txt, 0)          # 只當參考
 
 
     return items, sum(it['p'] for it in items)
@@ -497,6 +497,44 @@ def tags(v, direction):
     return out
 
 
+def advice(v, direction):
+    """數據給的白話建議（幾句話）。"""
+    if not isinstance(v, dict):
+        return []
+    s = 1 if direction == 'long' else -1
+    up, dn = ('漲', '跌') if s > 0 else ('跌', '漲')
+    tips = []
+    st, cs, cf, oi, d = v.get('st'), v.get('cvd_s'), v.get('cvd_f'), v.get('oi'), v.get('depth')
+    if st == s:
+        tips.append('超級趨勢順勢：方向沒問題，照計畫做。')
+    elif st == -s:
+        tips.append('超級趨勢逆勢：這筆是逆著趨勢做，建議小倉位，或等超級趨勢翻色再進。')
+    if cs is not None and cf is not None:
+        if cs == s and cf == s:
+            tips.append('現貨、合約 CVD 都在推：動能足，可以抱久一點。')
+        elif cs == s:
+            tips.append('只有現貨在推：真買盤在，但合約還沒跟，進場後可能先洗一下，止損別放太近。' if s > 0 else
+                        '只有現貨在推：真賣盤在，但合約還沒跟，進場後可能先洗一下，止損別放太近。')
+        elif cf == s:
+            tips.append('只有合約在推：多半是槓桿在衝，容易急' + up + '急' + dn + '，到 TP1 可以先收一部分。')
+        else:
+            tips.append('兩條 CVD 都不支持：真正的買賣盤不在你這邊，要特別小心。')
+    if oi is not None:
+        if oi > 0:
+            tips.append('OI 增加：有新倉位進場，行情比較走得出來。')
+        elif oi < 0:
+            tips.append('OI 減少：主要是平倉在推，衝完容易回測，別追在長 K 的尾巴。')
+    if d:
+        side, _ = depth_side(d)
+        if side == -s:
+            tips.append('訂單簿（參考）：' + ('上面' if s > 0 else '下面') + '掛單變多，有人在擋；如果價格' + up + '不動就要小心。')
+        elif side == s:
+            tips.append('訂單簿（參考）：' + ('下面' if s > 0 else '上面') + '掛單變多，有人在幫忙撐。')
+    if st == s and cs == s and cf == s and (oi or 0) > 0:
+        tips.insert(0, '整體：數據全部同方向，是最好的情況。')
+    return tips
+
+
 def lookup_view(symbol, funding=None):
     """查幣用：看「最近一根資料已經齊的 5 分 K」（收盤超過 70 秒），做多、做空各打一次分。"""
     now = int(time.time() * 1000)
@@ -504,4 +542,5 @@ def lookup_view(symbol, funding=None):
     v = collect(symbol, ct, '5m', funding=funding, live=True, wait=False)
     items_l, tot_l = score(v, 'long')
     items_s, tot_s = score(v, 'short')
-    return {'candle_time': ct, 'v2': v, 'long': {'items': items_l, 'total': tot_l}, 'short': {'items': items_s, 'total': tot_s}}
+    return {'candle_time': ct, 'v2': v, 'long': {'items': items_l, 'total': tot_l, 'tips': advice(v, 'long')},
+            'short': {'items': items_s, 'total': tot_s, 'tips': advice(v, 'short')}}
