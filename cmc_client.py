@@ -21,18 +21,34 @@ _cache_time = 0
 _cache_ids = {}      # 代號 → CMC 編號（幣種 logo 用：s2.coinmarketcap.com/static/img/coins/64x64/編號.png）
 
 
-_ids_try = 0
+_ids_time = 0
+LOGO_N = 500         # logo 另外抓前 500 名的編號（跟掃描幾個幣無關；一天抓一次）
+
+
+def _fetch_ids():
+    global _ids_time
+    _ids_time = time.time()
+    headers = {'X-CMC_PRO_API_KEY': CMC_API_KEY}
+    params = {'start': 1, 'limit': LOGO_N, 'sort': 'market_cap', 'convert': 'USD'}
+    resp = requests.get(CMC_URL, headers=headers, params=params, timeout=15)
+    resp.raise_for_status()
+    for item in resp.json().get('data', []):
+        if item.get('symbol') and item.get('id'):
+            _cache_ids.setdefault(str(item['symbol']).upper(), int(item['id']))
+    logger.info(f'[CMC] logo 編號 {len(_cache_ids)} 個')
 
 
 def logo_ids() -> dict:
-    """給頁面用的 CMC 編號。這個程序還沒有的話（例如剛開機、或掃描在別的程序），自己去拿一次（10 分鐘最多試一次）。"""
-    global _ids_try
-    if not _cache_ids and CMC_API_KEY and time.time() - _ids_try > 600:
-        _ids_try = time.time()
-        try:
-            get_top_symbols(force_refresh=True)
-        except Exception as e:
-            logger.info(f'[CMC] logo 編號抓不到: {e}')
+    """給頁面用的 CMC 編號（前 500 名）。第一次用、或超過一天，就在背景去抓一次。"""
+    if CMC_API_KEY and time.time() - _ids_time > CACHE_TTL_SECONDS:
+        import threading
+        def _go():
+            try:
+                _fetch_ids()
+            except Exception as e:
+                logger.info(f'[CMC] logo 編號抓不到: {e}')
+        globals()['_ids_time'] = time.time()
+        threading.Thread(target=_go, daemon=True).start()
     return dict(_cache_ids)
 
 
