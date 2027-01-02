@@ -31,6 +31,16 @@ _cache_lock = threading.Lock()
 _DIR_WORD = {'long': '偏多', 'short': '偏空', None: '不明'}
 
 
+# 常見幣的中文叫法（打中文也查得到）
+COIN_ZH = {
+    '川普': 'TRUMP', '川普幣': 'TRUMP', '川普币': 'TRUMP', '特朗普': 'TRUMP', '特朗普币': 'TRUMP',
+    '比特幣': 'BTC', '比特币': 'BTC', '大餅': 'BTC', '大饼': 'BTC',
+    '以太坊': 'ETH', '以太幣': 'ETH', '以太币': 'ETH', '姨太': 'ETH',
+    '狗狗幣': 'DOGE', '狗狗币': 'DOGE', '瑞波幣': 'XRP', '瑞波币': 'XRP',
+    '幣安幣': 'BNB', '币安币': 'BNB', '索拉納': 'SOL', '索拉纳': 'SOL', '艾達幣': 'ADA', '艾达币': 'ADA',
+}
+
+
 def sanitize(raw: str) -> str:
     """'  sol/usdt ' -> 'SOL'。只留英數。"""
     t = str(raw or '').upper().strip()
@@ -50,6 +60,10 @@ def find_symbol(base: str):
         bases[s.split('/')[0]] = s
     if base in bases:
         return bases[base], []
+    import data_sop
+    for bx, common in data_sop.BINGX_ALT.items():       # 例如打 TRUMP → BingX 叫 TRUMPSOL
+        if base == common and bx in bases:
+            return bases[bx], []
     rb = stocks.raw_base(base, bases)       # 美股、指數：SP500／NASDAQ／NVDA／SPACEX… → BingX 的長代號
     if rb and rb in bases:
         return bases[rb], []
@@ -68,9 +82,9 @@ def _struct_view(candles):
 def lookup(raw_symbol: str) -> dict:
     t0 = time.time()
     zh = str(raw_symbol or '').strip()
-    base = stocks.ALIASES.get(zh) or sanitize(raw_symbol)   # 中文別名（道瓊、輝達…）先對
+    base = stocks.ALIASES.get(zh) or COIN_ZH.get(zh) or sanitize(raw_symbol)   # 中文別名（道瓊、輝達、川普…）先對
     if not base:
-        return {'ok': False, 'error': '請輸入幣種代號，例如 SOL'}
+        return {'ok': False, 'error': '找不到這個名稱，請改打英文代號，例如 SOL、TRUMP'}
 
     with _cache_lock:
         hit = _cache.get(base)
