@@ -346,6 +346,23 @@ def depth_then(symbol, back_ms=DEPTH_BACK):
     return None
 
 
+_dpid = None   # 哪個程序已經在記訂單簿
+
+
+def start_depth_loop(first_delay=60):
+    """在「現在這個程序」開背景紀錄（每個程序只開一次）。
+    gunicorn 開機時會先在主程序載入網站、再複製出真正回應網頁的程序；
+    在主程序開的背景執行緒不會跟著複製過去，記下的紀錄網頁那邊也看不到，
+    所以要在回應網頁的程序裡再開一次。"""
+    global _dpid
+    import os
+    with _dlock:
+        if _dpid == os.getpid():
+            return
+        _dpid = os.getpid()
+    threading.Thread(target=depth_loop, args=(first_delay,), daemon=True, name='depth-hist').start()
+
+
 def depth_loop(first_delay=60):
     """背景：每 2 分鐘幫自動下單清單的商品記一次訂單簿深度差。"""
     time.sleep(first_delay)
@@ -402,6 +419,8 @@ def collect(symbol, candle_time, tf='5m', funding=None, live=True, wait=True):
             v['depth'] = _depth(symbol)
             if v['depth']:
                 prev = depth_then(symbol)
+                with _dlock:
+                    v['depth']['n'] = len(_dhist.get(symbol) or ())   # 這個程序記了幾筆（檢查用）
                 if prev is not None:        # 有 30 分鐘前的紀錄 → 看變化
                     v['depth']['prev'] = prev
                     v['depth']['chg'] = round(v['depth']['r'] - prev, 4)
