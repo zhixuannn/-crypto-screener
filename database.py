@@ -688,8 +688,13 @@ def mix_for_row(r):
         a = json.loads(r['data_sop']) if r['data_sop'] else None
         ok = bool(a and a.get('ok'))
         sv = data_sop.score_votes(a) if ok else {}
+        try:
+            import stocks
+            stk = stocks.is_stock(r['symbol'])
+        except Exception:
+            stk = False
         return data_sop.mix_score(r['total_score'], r['score_max'], detail, sv.get('votes') or [], r['direction'], ok, sv.get('flags'),
-                                  v2=a.get('v2') if a else None)
+                                  v2=a.get('v2') if a else None, stock=stk)
     except Exception:
         return None
 
