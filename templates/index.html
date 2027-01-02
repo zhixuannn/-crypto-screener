@@ -1210,8 +1210,10 @@
         for (var skk in STOCK_JS) STOCK_NAMES[STOCK_JS[skk][0]] = skk;
         // 幣種 logo：先用 TradingView 的（幣、美股、指數都有）→ 開源 cryptocurrency-icons → CoinMarketCap → 首字母
         var TV_LOGO = { SP500: 'indices/s-and-p-500', NASDAQ100: 'indices/nasdaq-100', DOWJONES: 'indices/dow-30', RUSSELL2000: 'indices/russell-2000', NVDA: 'nvidia', SPCX: 'spacex', WLFI: 'crypto/XTVCWLFIO' };
+        var COIN_ALT = { TRUMPSOL: 'TRUMP' };   // BingX 自己取的名字 → 大家通用的名字（logo、CoinGlass 用）
         function coinLogo(base, size) {
             var b = String(base || '').toUpperCase().split('/')[0].replace(/^1000+/, '');
+            b = COIN_ALT[b] || b;
             var stk = !!STOCK_NAMES[b], mm = /^NCS[IK](.+)2USD$/.exec(b);
             if (STOCK_JS[b]) { b = STOCK_JS[b][0]; stk = true; }          // BingX 長代號 → SP500 這種名字
             else if (mm) { b = mm[1]; stk = true; }                      // 其他美股：NCSKAAPL2USD → AAPL
@@ -1453,12 +1455,24 @@
             return CG_LEGEND + '?exchange=Binance&symbol=' + encodeURIComponent(cgPair(sym)) + '&interval=5m';
         }
 
+        // 美股：開 CoinGlass 的個股頁（持倉量、資金費率、多空比、爆倉；資料來自幣安、Hyperliquid 等的股票合約）
+        // 指數（SP500 這種）、SpaceX 在 CoinGlass 沒有對應的頁面，不放按鈕
+        var CG_NO_STOCK = { SP500: 1, NASDAQ100: 1, DOWJONES: 1, RUSSELL2000: 1, SPCX: 1 };
+        function cgHref(fullSymbol) {   // 沒有對應頁面就回傳空字串
+            if (isStockSym(fullSymbol)) {
+                var t = dispSym(fullSymbol).toUpperCase();
+                if (CG_NO_STOCK[t] || !/^[A-Z]{1,5}$/.test(t)) return '';
+                return 'https://www.coinglass.com/zh-TW/currencies/' + t;
+            }
+            return cgUrl(fullSymbol);
+        }
         function cgLinkHtml(fullSymbol) {
-            if (isStockSym(fullSymbol)) return '';   // 美股沒有 Coinglass
-            return '<a class="tv-link" href="' + cgUrl(fullSymbol) + '" target="_blank" rel="noopener">CG</a>';
+            var u = cgHref(fullSymbol);
+            return u ? '<a class="tv-link" href="' + u + '" target="_blank" rel="noopener">CG</a>' : '';
         }
         function cgPair(sym) {
             var b = String(sym || '').split('/')[0].toUpperCase();
+            b = COIN_ALT[b] || b;
             return (CG_1000[b] ? '1000' : '') + b + 'USDT';
         }
 
@@ -3706,7 +3720,7 @@
                     '<div class="lk-actions">' +
                         '<button class="lk-btn" id="lkSwitchChart">看這隻的圖表</button>' +
                         '<a class="lk-btn" href="' + tvUrl + '" target="_blank" rel="noopener">開啟 TV</a>' +
-                        (isStockSym(r.symbol) ? '' : '<a class="lk-btn" href="' + cgUrl(r.base) + '" target="_blank" rel="noopener">Coinglass</a>') +
+                        (cgHref(r.symbol || r.base) ? '<a class="lk-btn" href="' + cgHref(r.symbol || r.base) + '" target="_blank" rel="noopener">Coinglass</a>' : '') +
                         '<button class="lk-btn" id="lkClose">關閉</button>' +
                     '</div>' +
                 '</div>' + openHtml +
