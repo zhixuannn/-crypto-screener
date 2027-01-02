@@ -89,8 +89,14 @@ def _f(v):
 
 
 # ---------------------------------------------------------------- 抓資料
+# BingX 自己取的名字 → 其他交易所（幣安、OKX、Coinalyze）用的名字
+BINGX_ALT = {'TRUMPSOL': 'TRUMP'}
+
+
 def okx_base(base: str):
     """BingX 的 1000PEPE 在 OKX 叫 PEPE：回傳 (OKX 的名稱, 價格倍數)。"""
+    if base in BINGX_ALT:
+        return BINGX_ALT[base], 1
     for pre, mult in (('1000000', 1_000_000), ('1000', 1000)):
         if base.startswith(pre) and len(base) > len(pre):
             return base[len(pre):], mult
