@@ -390,7 +390,9 @@ def collect(symbol, candle_time, tf='5m', funding=None, live=True, wait=True):
         v['st'] = _supertrend(symbol, t1 - 300_000)
     except Exception as e:
         logger.info(f'[數據新版] {base} 超級趨勢算不出來: {e}')
-    if not stocks.is_stock(symbol):
+    if stocks.is_stock(symbol):
+        v['stk'] = 1
+    else:
         try:
             mk = _markets()
             fs, ss = _syms(mk['fut'], base), _syms(mk['spot'], base)
@@ -430,17 +432,34 @@ def collect(symbol, candle_time, tf='5m', funding=None, live=True, wait=True):
 
 
 # ---------------------------------------------------------------- 打分數
-def score(v, direction):
-    """→ (項目清單 [{'l','n','p','m'}], 總分 0～20)。v 是 collect() 存下來的狀態。"""
+STOCK_FULL = 20   # 美股／指數沒有 CVD、OI：只看超級趨勢，換算成滿分 20（2027/1/2）
+
+
+def score(v, direction, stock=False):
+    """→ (項目清單 [{'l','n','p','m'}], 總分 0～20)。v 是 collect() 存下來的狀態。
+    stock=True（美股、指數）：沒有 CVD、OI，只看超級趨勢：順勢 20、逆勢 0、抓不到 11。"""
     if not isinstance(v, dict):
         return [], None
     s = 1 if direction == 'long' else -1
     up, dn = ('多', '空') if s > 0 else ('空', '多')
     items = []
 
-    def add(k, n, p):
+    def add(k, n, p, m=None):
         items.append({'k': k, 'l': {'cvd': 'CVD', 'st': '超級趨勢', 'oi': '聚合OI', 'depth': '訂單簿'}[k],
-                      'n': n, 'p': p, 'm': W[k][0]})
+                      'n': n, 'p': p, 'm': W[k][0] if m is None else m})
+
+    if stock or v.get('stk'):
+        st = v.get('st')
+        full = STOCK_FULL
+        if st is None:
+            add('st', '抓不到（美股只看超級趨勢）', round(full * W['st'][1] / W['st'][0]), full)
+        else:
+            add('st', ('綠線（多）' if st > 0 else '紅線（空）') + ('，順勢' if st == s else '，逆勢') + '（美股沒有 CVD、OI，只看超級趨勢）',
+                full if st == s else 0, full)
+        d = v.get('depth')
+        if d:
+            add('depth', depth_side(d)[1], 0)
+        return items, sum(it['p'] for it in items)
 
     # 順序照看盤 SOP：訊號跳出來 → ① 先看超級趨勢 → ② 再看 CVD 有沒有跟訊號同方向→ ③ OI → ④ 訂單簿
     st = v.get('st')
@@ -560,7 +579,8 @@ def lookup_view(symbol, funding=None):
     now = int(time.time() * 1000)
     ct = (now - 70_000) // 300_000 * 300_000 - 300_000
     v = collect(symbol, ct, '5m', funding=funding, live=True, wait=False)
-    items_l, tot_l = score(v, 'long')
-    items_s, tot_s = score(v, 'short')
+    stk = stocks.is_stock(symbol)
+    items_l, tot_l = score(v, 'long', stk)
+    items_s, tot_s = score(v, 'short', stk)
     return {'candle_time': ct, 'v2': v, 'long': {'items': items_l, 'total': tot_l, 'tips': advice(v, 'long')},
             'short': {'items': items_s, 'total': tot_s, 'tips': advice(v, 'short')}}
