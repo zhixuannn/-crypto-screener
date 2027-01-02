@@ -1454,7 +1454,13 @@ threading.Thread(target=memwatch.loop, daemon=True, name='memwatch').start()
 threading.Thread(target=snapshot.repair_loop, daemon=True, name='snapshot-repair').start()
 # 訂單簿變化：自動下單清單的商品每 2 分鐘記一次訂單簿深度差（數據 SOP 看 30 分鐘變化用）
 import sop2
-threading.Thread(target=sop2.depth_loop, daemon=True, name='depth-hist').start()
+sop2.start_depth_loop()
+
+
+@app.before_request
+def _depth_in_worker():
+    # gunicorn 複製出來的程序裡，主程序開的背景紀錄不會跟過來 → 第一個請求進來時在這裡補開
+    sop2.start_depth_loop(5)
 # 自動下單：背景每分鐘檢查結單／作廢（開機 150 秒後才開始，避開 gunicorn 複製程序）
 threading.Thread(target=bot.loop, daemon=True, name='bot').start()
 # 舊數據紀錄改用計分制：等 2 分鐘再跑。開機時 gunicorn 會複製程序，這時如果剛好拿著資料庫的鎖，
