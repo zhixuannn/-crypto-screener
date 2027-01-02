@@ -167,8 +167,10 @@ var TOK = {{ tok|tojson }};
 var STOCKS6 = ['NASDAQ100', 'SP500', 'DOWJONES', 'RUSSELL2000', 'NVDA', 'SPCX'];
 // 幣種 logo：先用 TradingView 的（幣、美股、指數都有）→ 開源 cryptocurrency-icons → CoinMarketCap → 首字母
 var TV_LOGO = { SP500: 'indices/s-and-p-500', NASDAQ100: 'indices/nasdaq-100', DOWJONES: 'indices/dow-30', RUSSELL2000: 'indices/russell-2000', NVDA: 'nvidia', SPCX: 'spacex', WLFI: 'crypto/XTVCWLFIO' };
+var COIN_ALT = { TRUMPSOL: 'TRUMP' };   // BingX 自己取的名字 → 大家通用的名字（logo、CoinGlass 用）
 function coinLogo(name) {
     var b = String(name || '').toUpperCase().split('/')[0].replace(/^1000+/, '');
+    b = COIN_ALT[b] || b;
     var mm = /^NCS[IK](.+)2USD$/.exec(b), stk = STOCKS6.indexOf(b) >= 0 || !!mm;
     if (mm) b = mm[1];
     if (!b || /[^A-Z0-9]/.test(b)) return '<span class="coin-ico lt">' + esc(b.charAt(0) || '?') + '</span>';
