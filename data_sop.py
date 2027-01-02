@@ -696,7 +696,7 @@ def _rnd(x):
     return int(math.floor(x + 0.5))
 
 
-def mix_score(total, smax, detail, votes, direction, data_ok, flags=None, v2=None) -> dict:
+def mix_score(total, smax, detail, votes, direction, data_ok, flags=None, v2=None, stock=False) -> dict:
     """結構分（滿分 100）縮成 80 分＋數據 20 分＝滿分 100。votes 的分數是「偏多為正」。
     有新版數據 SOP（v2）的訊號，數據 20 分改用新版打（sop2.score）；舊訊號照舊規則。"""
     if total is None or (smax or 0) != 100:
@@ -712,7 +712,7 @@ def mix_score(total, smax, detail, votes, direction, data_ok, flags=None, v2=Non
         part = _rnd(total * MIX_BASE_W / 100)
     if isinstance(v2, dict):
         import sop2
-        dv, dpart = sop2.score(v2, direction)
+        dv, dpart = sop2.score(v2, direction, stock)
         dpart = max(0, min(MIX_DATA_W, dpart or 0))
         return {'total': max(0, min(100, part + dpart)), 'base_part': part, 'data_part': dpart, 'data_base': 0,
                 'items': items, 'data': dv, 'data_ok': True, 'v2': True, 'tips': sop2.advice(v2, direction)}
